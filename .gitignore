@@ -5,6 +5,7 @@ my_shelves.json
 # 3D models may not be passed on
 *.blend
 *.blend1
+*.max
 
 .venv*/
 __pycache__/
