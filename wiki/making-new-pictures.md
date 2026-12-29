@@ -31,6 +31,19 @@ python3 render/pack_clips.py frames-cartoon cat_clips_cartoon --no-shadow
 
 `render/toon_rig.py` turns the model into the cartoon cat, and `render/draw_face.py render/face` paints the eyes and mouths.
 
+## The white cats
+
+For `--look inverted`. Add `--white` to the same scripts:
+
+```bash
+blender -b --disable-autoexec --python-exit-code 1 --python render/make_clips.py -- Cat1.blend frames-white --white
+python3 render/pack_clips.py frames-white cat_clips_white --no-shadow
+blender -b --disable-autoexec --python-exit-code 1 --python render/make_toon_clips.py -- Cat1.blend frames-cartoon-white --white
+python3 render/pack_clips.py frames-cartoon-white cat_clips_cartoon_white --no-shadow
+```
+
+`render/draw_face.py render/face_white --white` paints the white cartoon cat's eyes and mouths.
+
 ## The goblin
 
 These scripts need Blender's Python module, and the model linked under [Credits](credits.md), unpacked:

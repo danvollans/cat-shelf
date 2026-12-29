@@ -5,7 +5,7 @@ published: true
 editor: markdown
 ---
 
-Setup opens by itself the first time you use a new part of the picture. To open it again, press **Space** while the cat plays, or add `--setup`:
+Until you do this, the shelves are in their default places. Open setup with `--setup`, or press **Space** while the cat plays. Add the other options you use, such as `--partial`:
 
 ```bash
 python3 ~/cat-shelf/cat_shelf.py --setup
@@ -70,4 +70,4 @@ Each part of the picture has a file of its own in the `cat-shelf` folder, so one
 | `--partial left --percent 60` | `shelves-left-60.json` |
 | `--partial right --percent 35` | `shelves-right-35.json` |
 
-All characters share these files, so you line up once and can then switch `--mode` freely. To start over, delete the file.
+All characters share these files, so you line up once and can then switch `--mode` freely. To go back to the default places, delete the file.

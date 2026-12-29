@@ -39,7 +39,7 @@ def studio(self, res, samples, scale):
     """Lights, camera and render settings."""
     s = self.scene
     s.world = bpy.data.worlds.new("w")
-    s.world.color = (0.16, 0.15, 0.18)
+    s.world.color = (0.62, 0.61, 0.64) if WHITE else (0.16, 0.15, 0.18)
     self.target = bpy.data.objects.new("aim", None)
     self.target.location = (0, 0, 1)
     s.collection.objects.link(self.target)
@@ -80,6 +80,7 @@ def studio(self, res, samples, scale):
     s.view_settings.look = 'None'
 
 
+WHITE = "--white" in sys.argv    # a white coat, for --look inverted
 BASKET = 6.5                   # how far ahead the middle of the basket stands
 
 
@@ -139,6 +140,12 @@ class Cat:
         look = me.attributes.new("look", 'FLOAT_VECTOR', 'POINT')
         for v in me.vertices:
             still.data[v.index].vector = v.co * 10
+        pink = me.attributes.new("pink", 'FLOAT', 'POINT')
+        for v, normal in zip(me.vertices, [v.normal.copy() for v in me.vertices]):
+            x, y, z = v.co
+            nose = 1.12 - math.hypot(x / 0.0062, (y + 0.2297) / 0.006, (z - 0.2262) / 0.0048)
+            ear = min((z - 0.274) / 0.008, (abs(x) - 0.0255 - 0.12 * (z - 0.274)) / 0.004, (-normal.y - 0.35) / 0.3, 0.8) if y < -0.15 else 0
+            pink.data[v.index].value = min(1, max(0, 3 * nose, ear))
             side = 1 if v.co.x > 0 else -1
             across = (v.co.x * side - EYE[0]) * math.cos(OUT) + (v.co.y - EYE[1]) * math.sin(OUT)
             look.data[v.index].vector = (across / IRIS, 0, (v.co.z - EYE[2]) / IRIS)
@@ -197,7 +204,8 @@ class Cat:
             return m, m.node_tree, m.node_tree.nodes["Principled BSDF"]
 
         coat, nt, b = new("coat")
-        b.inputs["Base Color"].default_value = (0.011, 0.010, 0.012, 1)
+        fur = (0.5, 0.495, 0.5, 1) if WHITE else (0.011, 0.010, 0.012, 1)
+        b.inputs["Base Color"].default_value = fur
         b.inputs["Roughness"].default_value = 0.68
         b.inputs["Specular IOR Level"].default_value = 0.22
         b.inputs["Sheen Weight"].default_value = 0.35
@@ -218,6 +226,13 @@ class Cat:
         nt.links.new(mp.outputs["Vector"], no.inputs["Vector"])
         nt.links.new(no.outputs["Fac"], bu.inputs["Height"])
         nt.links.new(bu.outputs["Normal"], b.inputs["Normal"])
+
+        if WHITE:                                   # a pink nose and pink inside the ears
+            blush, tint = nt.nodes.new("ShaderNodeAttribute"), nt.nodes.new("ShaderNodeMix")
+            blush.attribute_name, tint.data_type = "pink", 'RGBA'
+            tint.inputs[6].default_value, tint.inputs[7].default_value = fur, (0.52, 0.22, 0.23, 1)
+            nt.links.new(blush.outputs["Fac"], tint.inputs["Factor"])
+            nt.links.new(tint.outputs[2], b.inputs["Base Color"])
 
         eye, nt, b = new("iris")
         b.inputs["Roughness"].default_value = 0.06
@@ -266,7 +281,7 @@ class Cat:
         nt.links.new(xyz.outputs["Z"], over.inputs[0])
         nt.links.new(self.lid.outputs[0], over.inputs[1])
         skin = nt.nodes.new("ShaderNodeBsdfPrincipled")
-        skin.inputs["Base Color"].default_value = (0.011, 0.010, 0.012, 1)
+        skin.inputs["Base Color"].default_value = fur
         skin.inputs["Roughness"].default_value = 0.68
         skin.inputs["Specular IOR Level"].default_value = 0.22
         both = nt.nodes.new("ShaderNodeMixShader")
@@ -285,6 +300,9 @@ class Cat:
         b.inputs["Base Color"].default_value = (0.16, 0.05, 0.055, 1)
         horn, _, b = new("whiskers and claws")
         b.inputs["Base Color"].default_value = (0.05, 0.05, 0.055, 1)
+        if WHITE:
+            b.inputs["Emission Color"].default_value, b.inputs["Emission Strength"].default_value = (0.5, 0.5, 0.52, 1), 1
+            horn.cycles.emission_sampling = 'NONE'              # they glow, but light nothing
         b.inputs["Roughness"].default_value = 0.4
         me = self.mesh.data
         me.materials.clear()

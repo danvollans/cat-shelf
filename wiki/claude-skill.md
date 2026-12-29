@@ -25,6 +25,8 @@ Paste options, or just describe what you want:
 
 > Same video as last time, but with the black cat
 
+> The same video, but with the inverted look
+
 > A cat video with yarn for my normal setup, at 1920x1080
 
 You can choose:
@@ -33,6 +35,7 @@ You can choose:
 | --- | --- | --- |
 | Black cat, cartoon cat or goblin | `--mode` | As in your last video, or the black cat |
 | Real or drawn shelves | `--shelves` | As in your last video, or real |
+| Normal, or inverted for a dark room | `--look` | As in your last video, or normal |
 | With or without yarn | `--yarn` | As in your last video, or without |
 | Left or right part, and how much | `--partial`, `--percent` | As in your last video, or the whole picture |
 | The Pi's screen size | `--size` | As in your last video, or 1280x720 |

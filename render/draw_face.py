@@ -1,4 +1,4 @@
-"""Paint the cartoon cat's eyes and mouth as small pictures: python draw_face.py OUT_DIR"""
+"""Paint the cartoon cat's eyes and mouth as small pictures: python draw_face.py OUT_DIR [--white]"""
 import sys
 from pathlib import Path
 
@@ -7,6 +7,8 @@ import numpy as np
 
 N, UP = 512, 4
 BODY, LINE = (28, 50, 60), (6, 11, 14)
+if "--white" in sys.argv:
+    BODY, LINE = (243, 244, 248), (22, 24, 32)
 MINT, PUPIL = (190, 214, 206), (8, 12, 14)
 MOUTH, TONGUE, FANG = (146, 56, 78), (198, 92, 106), (238, 236, 222)
 

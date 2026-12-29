@@ -484,6 +484,7 @@ def main():
     ap.add_argument("--quick", action="store_true")
     ap.add_argument("--draft", action="store_true")
     ap.add_argument("--gpu")
+    ap.add_argument("--white", action="store_true", help="a white coat, for --look inverted")
     a = ap.parse_args(argv)
     part, parts = map(int, a.part.split("/"))
     out = os.path.abspath(a.out)
