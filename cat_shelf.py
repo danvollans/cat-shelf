@@ -1468,22 +1468,27 @@ def whole_wall(app, wall):
     return out
 
 
-def record(app, path, seconds, mock):
+def record(app, path, seconds, mock, fps=FPS):
     """Save what the projector would show, or how it would look on a wall.
 
     The video lasts at least `seconds`, holds every action, and ends as it began.
     """
     out = subprocess.Popen(
         ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24",
-         "-s", "%dx%d" % app.whole.get_size(), "-r", str(FPS), "-i", "-", "-c:v", "libx264", "-crf", "19",
+         "-s", "%dx%d" % app.whole.get_size(), "-r", str(fps), "-i", "-", "-c:v", "libx264", "-crf", "19",
+         "-tune", "fastdecode", "-g", str(fps * 2),             # easy to play on a small Pi
          "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(path)], stdin=subprocess.PIPE)
     app.set_mode("play")
     wall = mock_wall(app) if mock else None
-    n = 0
+    n, told = 0, time.time()
     while True:
-        app.step(1 / FPS)
+        app.step(1 / fps)
         n += 1
-        app.cat.go_home = n >= seconds * FPS
+        app.cat.go_home = n >= seconds * fps
+        if time.time() - told > 10:
+            told = time.time()
+            print(f"{n // fps // 60}:{n // fps % 60:02d} of about {seconds / 60:.0f} minutes" if n < seconds * fps else
+                  "finishing the last round", flush=True)
         if app.cat.is_home:
             break
         frame = app.whole
@@ -1514,6 +1519,8 @@ def main():
     ap.add_argument("--layout", help="file of measured shelf sizes")
     ap.add_argument("--video", help="save a video instead of playing")
     ap.add_argument("--seconds", type=float, default=60, help="shortest length of the video")
+    ap.add_argument("--size", default="1280x720", help="size of the video: that of the projector's picture (default: 1280x720)")
+    ap.add_argument("--fps", type=int, choices=(24, 48), default=FPS, help="pictures per second in the video; 24 suits a small Pi")
     ap.add_argument("--mock-wall", action="store_true", help="show a pretend wall in the video")
     args = ap.parse_args()
     if args.percent is not None and not args.partial:
@@ -1521,6 +1528,9 @@ def main():
     percent = PERCENT if args.percent is None else args.percent
     if not 20 <= percent <= 80:
         ap.error("--percent must be from 20 to 80")
+    config = part_config(args.partial, percent) if args.partial else CONFIG
+    if args.video and not config.exists():
+        print(f"Note: there is no {config.name} here, so the shelves are where setup starts them.")
     layout = Layout(args.layout, (1 if percent <= 40 else 2) if args.partial else None) if args.layout else None
     for note in layout.notes() if layout else []:
         print("Note:", note)
@@ -1530,7 +1540,12 @@ def main():
     pygame.font.init()
     pygame.key.set_repeat(300, 40)
     if args.video:
-        screen = pygame.display.set_mode((1280, 720), pygame.HIDDEN)
+        try:
+            w, h = (int(n) // 2 * 2 for n in args.size.lower().split("x"))      # H.264 wants even numbers
+            assert 320 <= w <= 3840 and 240 <= h <= 2160
+        except (ValueError, AssertionError):
+            ap.error("--size must look like 1280x720")
+        screen = pygame.display.set_mode((w, h), pygame.HIDDEN)
     elif args.windowed:
         screen = pygame.display.set_mode((1280, 720))
     else:
@@ -1539,9 +1554,9 @@ def main():
     try:
         app = App(screen, setup=args.setup, layout=layout, frames=Frames(MODES[args.mode]),
                   project=args.shelves == "project", yarn=args.yarn == "on", side=args.partial, percent=percent,
-                  config=part_config(args.partial, percent) if args.partial else CONFIG)
+                  config=config)
         if args.video:
-            record(app, args.video, args.seconds, args.mock_wall)
+            record(app, args.video, args.seconds, args.mock_wall, args.fps)
         else:
             app.run()
     finally:

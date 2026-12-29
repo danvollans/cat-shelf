@@ -2,8 +2,9 @@
 # Start the cat on the screen of this Pi, over SSH or at power-on. No keyboard or mouse needed.
 #
 #   ./start.sh [options]            start it, or start it again with other options
+#   ./start.sh video cat.mp4        play a finished video in a loop, for a Pi with little memory
 #   ./start.sh stop                 stop it
-#   ./start.sh at-boot [options]    start it at every power-on
+#   ./start.sh at-boot [options]    start it at every power-on (or: at-boot video cat.mp4)
 #   ./start.sh not-at-boot          stop doing that
 #
 # The options are those of cat_shelf.py, for example: --mode cartoon --shelves project
@@ -18,7 +19,7 @@ me=$(id -u)
 die() { echo "$*" >&2; exit 1; }
 
 running() {                             # the cats that play now, but not an editor that has the file open
-    pgrep -u "$me" -f '^([^ ]*/)?python[0-9.]* (-u )?([^ ]*/)?cat_shelf\.py( |$)'
+    pgrep -u "$me" -f '^([^ ]*/)?(python[0-9.]* (-u )?([^ ]*/)?cat_shelf\.py( |$)|mpv --title=cat-shelf )'
 }
 
 stop() {
@@ -45,51 +46,79 @@ find_screen() {                         # over SSH, nothing says which screen th
     return 1
 }
 
+find_wayland() {                        # the Raspberry Pi's desktop, labwc; fails on others
+    local s
+    pgrep -u "$me" -x labwc >/dev/null || return 1
+    export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$me}
+    for s in "$XDG_RUNTIME_DIR"/wayland-*; do
+        [[ -S $s ]] && wayland=${s##*/} && return 0
+    done
+    return 1
+}
+
 hide_pointer() {
-    # The program hides the pointer itself. Only the Raspberry Pi's desktop, labwc, may keep drawing
-    # it, until the shortcut from the README (step 5) is pressed.
-    local s rc=${XDG_CONFIG_HOME:-$HOME/.config}/labwc/rc.xml
-    pgrep -u "$me" -x labwc >/dev/null || return 0
-    if ! command -v wtype >/dev/null || ! grep -qs HideCursor "$rc"; then
+    # The players hide the pointer themselves. Only labwc may keep drawing it, until the
+    # shortcut from the README (step 5) is pressed.
+    find_wayland || return 0
+    if ! command -v wtype >/dev/null || ! grep -qs HideCursor "${XDG_CONFIG_HOME:-$HOME/.config}/labwc/rc.xml"; then
         echo "If the mouse pointer shows, do the one-time step in the README under 'Hide the pointer'."
         return 0
     fi
-    export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$me}
-    for s in "$XDG_RUNTIME_DIR"/wayland-*; do
-        [[ -S $s ]] && WAYLAND_DISPLAY=${s##*/} wtype -M alt -M logo h -m alt -m logo 2>/dev/null && return 0
+    WAYLAND_DISPLAY=$wayland wtype -M alt -M logo h -m alt -m logo 2>/dev/null || echo "Could not hide the mouse pointer." >&2
+}
+
+launch() {                              # run it in the background, and see if it stays on
+    local pid
+    nohup "$@" >"$log" 2>&1 </dev/null &
+    pid=$!
+    for _ in $(seq 8); do
+        sleep 1
+        kill -0 "$pid" 2>/dev/null || return 1
     done
-    echo "Could not hide the mouse pointer." >&2
 }
 
 start() {
-    local python=python3 pid
+    local python=python3 wayland='' run
     [[ -x $here/.venv/bin/python ]] && python=$here/.venv/bin/python
+    run=("$python" -u "$here/cat_shelf.py" "$@")
+    if [[ ${1:-} == video ]]; then
+        command -v mpv >/dev/null || die "The video player is missing. Install it with: sudo apt install -y mpv"
+        [[ -r ${2:-} ]] || die "Say which video to play, for example: start.sh video ~/cat.mp4"
+        # The Pi's own video chip does the work where it can. CAT_MPV holds extra options for mpv.
+        # shellcheck disable=SC2206
+        run=(mpv --title=cat-shelf --fullscreen --loop-file=inf --no-audio --no-osc --cursor-autohide=always
+             --msg-level=statusline=no --hwdec=auto --scale=bilinear --cscale=bilinear --dscale=bilinear ${CAT_MPV:-} -- "$2")
+    fi
     find_screen || die "No desktop found. Log in to the desktop on the Pi itself, as $(id -un), and try again."
     stop
     # Keep an X11 desktop, such as the Orange Pi's, from going dark.
     pgrep -u "$me" -x labwc >/dev/null || xset s off -dpms >/dev/null 2>&1
-    nohup "$python" -u "$here/cat_shelf.py" "$@" >"$log" 2>&1 </dev/null &
-    pid=$!
-    for _ in $(seq 8); do
-        sleep 1
-        kill -0 "$pid" 2>/dev/null && continue
-        tail -n 15 "$log" >&2
-        die "The cat did not start. The lines above are from $log."
-    done
+    if [[ ${1:-} == video ]] && find_wayland; then
+        # The way that suits a small Pi best comes first, and the usual way if that one fails.
+        export WAYLAND_DISPLAY=$wayland
+        launch mpv --title=cat-shelf --vo=dmabuf-wayland "${run[@]:2}" || launch "${run[@]}"
+    else
+        launch "${run[@]}"
+    fi || { tail -n 15 "$log" >&2; die "The cat did not start. The lines above are from $log."; }
     hide_pointer
     echo "The cat is on. It may take a minute to appear. Messages go to $log."
 }
 
 not_at_boot() {
     rm -f "$other_start"
-    if grep -qs 'cat-shelf/\(start\.sh\|cat_shelf\.py\)' "$labwc_start"; then
-        sed -i.bak '/^[^#]*cat-shelf\/\(start\.sh\|cat_shelf\.py\)/d' "$labwc_start"
-    fi
+    [[ -f $labwc_start ]] || return 0
+    cp "$labwc_start" "$labwc_start.bak"
+    grep -vF "$here/start.sh" "$labwc_start.bak" | grep -v '^[^#]*cat-shelf/cat_shelf\.py' >"$labwc_start"
+    return 0
 }
 
 at_boot() {
     local line
     [[ "$here$*" == *[\"\$\`\\%]* ]] && die "These characters can't be used here: \" \$ \` \\ %"
+    if [[ ${1:-} == video ]]; then
+        [[ -r ${2:-} ]] || die "Say which video to play, for example: start.sh at-boot video ~/cat.mp4"
+        set -- video "$(realpath "$2")"
+    fi
     not_at_boot                         # never two of them
     line=$(printf '"%s" ' "$here/start.sh" "$@")
     line=${line% }

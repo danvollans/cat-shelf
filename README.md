@@ -185,6 +185,30 @@ once, and `start.sh` hides it from then on:
 
 Other desktops, such as the Orange Pi's, should not need this.
 
+## A looping video for a small Pi
+
+A Pi with 512 MB of memory, such as the Zero 2 W, stutters when it runs the program itself. It can
+play a video of it instead. Make the video on another computer, then copy it to the Pi. The
+computer needs Python, `pip install pygame-ce`, `ffmpeg` and a copy of this project.
+
+1. Copy your setup files from the Pi (put your own user name and Pi's name for `USER@PI`) into the project folder on that computer, so that the shelves
+   in the video are where yours are:
+
+       scp 'USER@PI:cat-shelf/shelves*.json' ~/cat-shelf/
+
+2. Make the video there, with all the options you want. `--seconds 600` is ten minutes, and
+   `--size` must be the Pi's screen size:
+
+       python3 cat_shelf.py --mode cartoon --shelves project --seconds 600 --size 1280x720 --fps 24 --video cat-loop.mp4
+
+3. Copy it back with `scp cat-loop.mp4 USER@PI:`, and play it on the Pi:
+
+       sudo apt install -y mpv
+       ~/cat-shelf/start.sh video ~/cat-loop.mp4
+
+The video ends exactly as it began, so it repeats without a jump. `start.sh at-boot video ~/cat-loop.mp4`
+plays it at every power-on. If you move the shelves, make a new video.
+
 ## If something is off
 
 - **Cat looks grey:** dim the room. Press L in setup to try a lower light level.
