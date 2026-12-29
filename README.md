@@ -5,6 +5,16 @@ scratches the wall, hides in a basket and jumps from shelf to shelf. There is a 
 
 ![The black cat stretching on a shelf](wiki/images/black-cat.jpg)
 
+The black cat hides in its basket, then springs out:
+
+![The black cat climbs into a basket, disappears, and springs out](wiki/images/cat-basket.gif)
+
+The goblin leaves through a portal and comes out on another shelf:
+
+![The goblin walks into a portal and out of another one](wiki/images/goblin-portal.gif)
+
+These are previews on a pretend wall, made by the program itself.
+
 **Everything else is in [the wiki folder](wiki/home.md)**, with a page of
 [usage examples](wiki/usage-examples.md) to copy.
 
