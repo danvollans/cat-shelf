@@ -12,7 +12,7 @@ All of these work with `python3 ~/cat-shelf/cat_shelf.py`. Those for playing als
 | Option | Values | Without it | What it does |
 | --- | --- | --- | --- |
 | `--mode` | `normal`, `cartoon`, `goblin` | `normal` | Who appears. See [Characters](characters.md). |
-| `--shelves` | `real`, `project` | `real` | `project` draws wooden shelves where your setup has them, for a wall without any |
+| `--shelves` | `real`, `project` | `real` | `project` draws wooden shelves where your setup has them, for a wall without any. See [below](#drawn-shelves). |
 | `--look` | `normal`, `inverted` | `normal` | `inverted` is for a dark room. See [below](#for-a-dark-room). |
 | `--yarn` | `on`, `off` | `off` | The cat also plays with a ball of yarn. With `--shelves project` the ball is drawn too. |
 | `--partial` | `left`, `right` | the whole picture | Use only that part of the picture and leave the rest black |
@@ -31,6 +31,10 @@ All of these work with `python3 ~/cat-shelf/cat_shelf.py`. Those for playing als
 | `--size` | such as `1920x1080` | `1280x720` | The size of the video. Use the projector's picture size. |
 | `--fps` | `24`, `48` | `48` | Pictures per second. `24` suits a small Pi. |
 | `--mock-wall` | | what the projector shows | Paint a pretend wall, for a preview. Leave it out for a video you will project. |
+
+## Drawn shelves
+
+`--shelves project` draws brown wooden boards on black curved brackets. A shelf gets two brackets, or three from 1.6 cat lengths on. How thick a board looks goes with the size of the cat, unless you set a thickness with **[** and **]** in setup or in your measurements.
 
 ## Only part of the picture
 
@@ -52,8 +56,8 @@ Normally the projector lights the wall, and the cat is the dark part. In a dark 
 ![The white cat on a black wall](images/inverted.jpg)
 
 - Both cats become white, with green eyes and a pink nose.
-- With `--shelves project`, the shelves are white.
-- The basket, the yarn and the goblin keep their own colors.
+- With `--shelves project`, the brackets under the shelves are grey instead of black, or you would not see them.
+- The shelves, the basket, the yarn and the goblin keep their own colors.
 
 Setup still shows its bright wall, so that you can see the lines. The light level you choose there has no effect on this look. Most projectors show black as a very faint grey, so you may still see the edge of the picture when the room is completely dark.
 
