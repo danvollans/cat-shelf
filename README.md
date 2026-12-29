@@ -52,7 +52,7 @@ These work over SSH, with only the projector plugged in:
 | --- | --- |
 | `--mode cartoon`, `--mode goblin` | Show the cartoon cat or the goblin |
 | `--shelves project` | Draw the shelves too, for a wall without any |
-| `--look inverted` | For a dark room: a black wall, a white cat and white shelves |
+| `--look inverted` | For a dark room: a black wall and a white cat |
 | `--yarn on` | The cat plays with a ball of yarn |
 | `--partial left`, `--partial right` | Use only that part of the picture |
 | `--percent 20` to `80` | How much of the width `--partial` uses (50 if you leave it out) |

@@ -29,7 +29,7 @@ You don't have to stop first. Starting again with other options replaces what is
 ## In a dark room
 
 ```bash
-~/cat-shelf/start.sh --look inverted --shelves project                  # a white cat on white shelves, nothing else
+~/cat-shelf/start.sh --look inverted --shelves project                  # a white cat on wooden shelves, nothing else
 ~/cat-shelf/start.sh --look inverted --shelves project --mode cartoon
 ```
 

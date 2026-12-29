@@ -54,3 +54,11 @@ python render/make_goblin_clips.py goblin.fbx textures frames-goblin
 python render/draw_portal.py frames-portal
 python render/pack_goblin.py frames-goblin frames-portal goblin_clips
 ```
+
+## The drawn shelves
+
+The wood and the brackets for `--shelves project`. This needs no model, only `pip install bpy`:
+
+```bash
+python render/draw_shelf.py shelf
+```
