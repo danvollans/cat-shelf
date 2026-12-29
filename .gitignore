@@ -1,0 +1,11 @@
+# This wall's own setup: stays on each computer, so git pull never touches it
+shelves.json
+my_shelves.json
+
+# 3D models may not be passed on
+*.blend
+*.blend1
+
+.venv*/
+__pycache__/
+.DS_Store
