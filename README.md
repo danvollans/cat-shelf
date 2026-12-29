@@ -25,17 +25,22 @@ In a terminal on the Pi's desktop (not over SSH):
     python3 ~/cat-shelf/cat_shelf.py
 
 To get the newest version later, run `git -C ~/cat-shelf pull`. Your own setup
-(`shelves.json` and `my_shelves.json`) stays as it is.
+(`shelves.json`, `my_shelves.json` and the two for `--half`) stays as it is.
 
 A bar shows while the pictures load. Then the cat plays for as long as the program
 runs. In every round of about two minutes it licks a paw, stretches, scratches the wall,
-jumps, sleeps, plays with the yarn and hides in its basket, each time in a new random order.
+jumps, sleeps and hides in its basket, each time in a new random order.
 
 The basket is part of the projection. Each time the program starts, it appears on a random
 shelf and stays there. When the cat jumps to that shelf, it creeps into the basket,
 is gone for 2 seconds, then springs out and attacks thin air. The basket needs at least two
-shelves, one of them at least 1.5 cat lengths long and without yarn on it. The cat only
+shelves, one of them at least 1.5 cat lengths long and, if you use yarn, without the yarn. The cat only
 scratches where there is about 1.4 cat lengths of free lit wall above the shelf.
+
+The cat can also paw at a real ball of yarn that you put on a shelf. That is off unless you
+ask for it with `--yarn on` (see step 4 for where to put the ball):
+
+    python3 ~/cat-shelf/cat_shelf.py --yarn on
 
 There are two cats: the normal black one, and a cartoon one with a big round head, large
 eyes and black outlines. For the cartoon cat, add `--mode cartoon` to the command:
@@ -56,7 +61,7 @@ walks out of another one on a different shelf. Good to know:
 - The portals need about one goblin and a quarter of lit wall above every shelf.
 - He only cartwheels on shelves at least 1.4 times as long as he is tall.
   On shorter ones he does the backflip instead.
-- He has no use for yarn, so take the real ball away. He is as tall as
+- He has no use for yarn, with or without `--yarn on`, so take the real ball away. He is as tall as
   the cat is long, so + and - in setup change his size too.
 
 ### No shelves on the wall?
@@ -66,8 +71,23 @@ Add `--shelves project`, and the program draws the shelves too:
     python3 ~/cat-shelf/cat_shelf.py --shelves project
 
 They appear exactly where your setup or your measurements put them, with the same length and
-thickness. The ball of yarn is drawn as well, since a real one has nothing to sit on. This
+thickness. With `--yarn on`, the ball is drawn as well, since a real one has nothing to sit on. This
 works with every `--mode`. The default, `--shelves real`, is for a wall that has real shelves.
+
+### Only half of the picture on the wall?
+
+If just one half of the projection lands on the wall, use only that half:
+
+    python3 ~/cat-shelf/cat_shelf.py --half left
+    python3 ~/cat-shelf/cat_shelf.py --half right
+
+Everything shrinks to fit that half and keeps its proportions. The other half stays black.
+There is room for two shelves. Setup opens the first time you use each half, and each
+one is saved by itself, in `shelves-left.json` or `shelves-right.json`, so your normal setup
+does not change. To set a half up again, add `--setup`, or press Space while it plays.
+
+This works with every `--mode` and with `--shelves project`. With `--layout`, it uses the first
+two shelves in your file, which must be at different heights.
 
 ## 3. Use your shelf measurements (best results)
 
@@ -83,7 +103,7 @@ For centimetres, set `"units": "cm"` and `"cat_length": 46`. Then run:
 
     python3 ~/cat-shelf/cat_shelf.py --layout ~/cat-shelf/my_shelves.json
 
-`ball` is the real ball of yarn: which shelf it sits on (counting from the first
+`ball` is the real ball of yarn, for `--yarn on`: which shelf it sits on (counting from the first
 in the file), how far its middle is from that shelf's left end, and how wide it
 is. Leave the whole line out if you have no yarn.
 
@@ -110,7 +130,7 @@ Setup opens by itself the first time.
   while you drag a circle. **F** makes the selected shelf level again. **A** adds a shelf, **Delete** removes one, **+** and **-** resize the cat, **[** and
   **]** set the shelf thickness, and **K** straightens a slanted picture.
 
-**Ball of yarn:** setup shows a pink ring. Put the real ball there, close to an end
+**Ball of yarn:** with `--yarn on`, setup shows a pink ring. Put the real ball there, close to an end
 of a shelf, and fix it so it can't roll (a bit of museum putty works). Without
 measurements you can drag the ring's dot along any shelf, change its size with
 **,** and **.**, and remove it with **B**. A ball about a fifth of the cat's
