@@ -6,6 +6,7 @@ my_shelves.json
 *.blend
 *.blend1
 *.max
+*.fbx
 
 .venv*/
 __pycache__/

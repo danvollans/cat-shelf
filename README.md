@@ -39,6 +39,20 @@ eyes and black outlines. For the cartoon cat, add `--mode cartoon` to the comman
 Your setup works for both, and `--mode` can be combined with every other option. The
 cartoon cat's ears are taller, so leave a little more lit wall above the top shelf.
 
+And there is a goblin, with `--mode goblin`:
+
+    python3 ~/cat-shelf/cat_shelf.py --mode goblin
+
+He sits cross-legged and tosses his knife from hand to hand, then stands up, stabs the air,
+and does a backflip or a pair of cartwheels. Then he opens a magic portal, walks in, and
+walks out of another one on a different shelf. Good to know:
+
+- The portals need about one goblin and a quarter of lit wall above every shelf.
+- He only cartwheels on shelves at least 1.4 times as long as he is tall.
+  On shorter ones he does the backflip instead.
+- He has no use for yarn, so take the real ball away. He is as tall as
+  the cat is long, so + and - in setup change his size too.
+
 ## 3. Use your shelf measurements (best results)
 
 Copy `shelves_example.json` to `my_shelves.json` and put your numbers in. For each shelf:
@@ -96,8 +110,8 @@ level. **Space** saves and plays, and **Space** again returns to setup. **Esc** 
     echo 'python3 ~/cat-shelf/cat_shelf.py --layout ~/cat-shelf/my_shelves.json &' >> ~/.config/labwc/autostart
     sudo raspi-config nonint do_blanking 1
 
-Leave out the `--layout` part if you did not measure, and add `--mode cartoon` before the
-`&` for the cartoon cat. The Pi must also log in to
+Leave out the `--layout` part if you did not measure, and add `--mode cartoon` or
+`--mode goblin` before the `&` for one of the others. The Pi must also log in to
 the desktop automatically (`sudo raspi-config`, System Options).
 
 ## If something is off
@@ -119,6 +133,11 @@ may not be passed on; only the finished pictures are here, for this project. Its
 coat, green eyes and all movements were made for this project, and so were the cartoon
 cat's head, face and colours.
 
+The goblin is based on ["Goblin Backstabber-male"](https://sketchfab.com/3d-models/goblin-backstabber-male-19bb180a0dd3486da3a10446faca52de)
+by milakpro on Sketchfab, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+Changes: the knife was taken off his belt and replaced with a loose one, his colours were
+brightened, and all poses and movements were made for this project. So were the portals.
+
 ## Making new pictures
 
 `render/` holds the scripts that pose and render the cat in Blender 5.3. They need the
@@ -137,3 +156,10 @@ The cartoon cat uses the same model and moves. Its flat colours need no graphics
 
 `render/toon_rig.py` turns the model into the cartoon cat, and
 `render/draw_face.py render/face` paints the eyes and mouths.
+
+The goblin's scripts need Blender's Python module, `pip install bpy opencv-python-headless`, and
+the model from the link under Credit, unpacked:
+
+    python render/make_goblin_clips.py goblin.fbx textures frames-goblin
+    python render/draw_portal.py frames-portal
+    python render/pack_goblin.py frames-goblin frames-portal goblin_clips
