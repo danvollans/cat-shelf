@@ -25,7 +25,7 @@ In a terminal on the Pi's desktop (not over SSH):
     python3 ~/cat-shelf/cat_shelf.py
 
 To get the newest version later, run `git -C ~/cat-shelf pull`. Your own setup
-(`shelves.json`, `my_shelves.json` and the two for `--half`) stays as it is.
+(`shelves.json`, `my_shelves.json` and the ones for `--partial`) stays as it is.
 
 A bar shows while the pictures load. Then the cat plays for as long as the program
 runs. In every round of about two minutes it licks a paw, stretches, scratches the wall,
@@ -33,8 +33,8 @@ jumps, sleeps and hides in its basket, each time in a new random order.
 
 The basket is part of the projection. Each time the program starts, it appears on a random
 shelf and stays there. When the cat jumps to that shelf, it creeps into the basket,
-is gone for 2 seconds, then springs out and attacks thin air. The basket needs at least two
-shelves, one of them at least 1.5 cat lengths long and, if you use yarn, without the yarn. The cat only
+is gone for 2 seconds, then springs out and attacks thin air. The basket needs a
+shelf at least 1.5 cat lengths long (1.8 if it is the only one) and, if you use yarn, without the yarn. The cat only
 scratches where there is about 1.4 cat lengths of free lit wall above the shelf.
 
 The cat can also paw at a real ball of yarn that you put on a shelf. That is off unless you
@@ -74,20 +74,27 @@ They appear exactly where your setup or your measurements put them, with the sam
 thickness. With `--yarn on`, the ball is drawn as well, since a real one has nothing to sit on. This
 works with every `--mode`. The default, `--shelves real`, is for a wall that has real shelves.
 
-### Only half of the picture on the wall?
+### Only part of the picture on the wall?
 
-If just one half of the projection lands on the wall, use only that half:
+If just the left or right part of the projection lands on the wall, use only that part:
 
-    python3 ~/cat-shelf/cat_shelf.py --half left
-    python3 ~/cat-shelf/cat_shelf.py --half right
+    python3 ~/cat-shelf/cat_shelf.py --partial left
+    python3 ~/cat-shelf/cat_shelf.py --partial right --percent 35
 
-Everything shrinks to fit that half and keeps its proportions. The other half stays black.
-There is room for two shelves. Setup opens the first time you use each half, and each
-one is saved by itself, in `shelves-left.json` or `shelves-right.json`, so your normal setup
-does not change. To set a half up again, add `--setup`, or press Space while it plays.
+`--percent` is how much of the picture's width to use, from 20 to 80. Without it, the program
+uses 50, which is half. Everything shrinks to fit and keeps its proportions, and the rest of
+the picture stays black.
+
+- **20 to 40:** one shelf. The cat does everything except jump, and the goblin's portals
+  open on that same shelf.
+- **41 to 80:** two shelves.
+
+Setup opens the first time you use a new side or percent. Each one is saved in its own file, such as
+`shelves-left.json` for the left half or `shelves-right-35.json`, so none of them changes
+another one or your normal setup. To set one up again, add `--setup`, or press Space while it plays.
 
 This works with every `--mode` and with `--shelves project`. With `--layout`, it uses the first
-two shelves in your file, which must be at different heights.
+shelf or the first two in your file.
 
 ## 3. Use your shelf measurements (best results)
 
@@ -107,7 +114,7 @@ For centimetres, set `"units": "cm"` and `"cat_length": 46`. Then run:
 in the file), how far its middle is from that shelf's left end, and how wide it
 is. Leave the whole line out if you have no yarn.
 
-You need at least two shelves at different heights. The jumps are worked out
+With two or more shelves, at least two must be at different heights. The jumps are worked out
 again from the file each time the program starts.
 
 To see a layout before trying it on the wall (needs `sudo apt install ffmpeg`):
@@ -123,7 +130,7 @@ Setup opens by itself the first time.
 
 - **With measurements:** drag the four circles onto the ends of your lowest and
   highest shelves. The other shelves should land by themselves. If one does not,
-  check its numbers.
+  check its numbers. A single shelf has just two circles.
 - **Without measurements:** drag every line onto the top edge of a shelf. The square
   in the middle (or the line itself) moves the whole shelf. The circles at the ends
   change its length and keep it level. To tilt it, hold **Alt** (**Option** on a Mac)
