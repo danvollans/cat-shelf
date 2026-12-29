@@ -30,6 +30,8 @@ CONFIG = HERE / "shelves.json"
 CLIPS = HERE / "cat_clips"
 MODES = {"normal": CLIPS, "cartoon": HERE / "cat_clips_cartoon", "goblin": HERE / "goblin_clips"}      # who to show
 WHITE = {"normal": HERE / "cat_clips_white", "cartoon": HERE / "cat_clips_cartoon_white"}     # --look inverted
+SHELF = HERE / "shelf"        # pictures of the wood and the brackets, for --shelves project
+LONG_SHELF = 1.6              # from this many cat lengths, a drawn shelf gets three brackets
 FPS = 48                      # twice the 24 frames a second of the cat clips
 PAWS = 0.52                   # room the paws need on each side, in body lengths
 DEFAULTS = {
@@ -875,7 +877,7 @@ class App:
     def __init__(self, screen, setup=False, config=CONFIG, layout=None, frames=None, project=False,
                  inverted=False, yarn=False, side=None, percent=PERCENT):
         self.project = project              # draw the shelves too, for a wall without any
-        self.inverted = inverted            # a black wall with white shelves and a white cat
+        self.inverted = inverted            # a black wall and a white cat, for a dark room
         self.yarn, self.most = yarn, None
         self.whole, self.left, normal = screen, 0, DEFAULTS
         if side:                            # all below happens in one part; the rest stays black
@@ -926,27 +928,63 @@ class App:
 
     def paint_shelves(self):
         """The lit wall with wooden shelves on it, and the yarn: --shelves project."""
-        c, flat = self.cat, self.frames.folder in (MODES["cartoon"], WHITE["cartoon"])
+        c = self.cat
         near = pygame.Surface((self.w, self.h))             # all is drawn on white, then the light colours it
         near.fill((0, 0, 0) if self.inverted else (255, 255, 255))
-        dim = pygame.Surface((self.w // 8, self.h // 8))
+        dim = pygame.Surface((self.w // 2, self.h // 2))
         dim.fill((255, 255, 255))
+        wood, iron = (pygame.image.load(str(SHELF / f)) for f in
+                      ("board.png", "bracket_light.png" if self.inverted else "bracket.png"))
+        shade = iron.copy()                                 # the bracket's outline, in the colour of a soft shadow
+        shade.fill((0, 0, 0, 255), special_flags=pygame.BLEND_RGBA_MULT)
+        shade.fill((150, 143, 156, 0), special_flags=pygame.BLEND_RGBA_ADD)
+        px = wood.get_height()                              # both pictures are measured in board thicknesses
         boards = []
         for i, (a, b) in enumerate(c.shelves):
             t = self.layout.thick[i] if self.layout else 0
-            quad = [mat_apply(self.to_screen, x, y + dy) for dy, (x, y) in
-                    ((0, a), (0, b), (t or 0.06 * c.size, b), (t or 0.06 * c.size, a))]
+            usual = 0.06 * c.size
+            (ax, ay), (bx, by), (_, cy), (_, dy) = (mat_apply(self.to_screen, x, y) for x, y in
+                                                    (a, b, (b[0], b[1] + (t or usual)), (a[0], a[1] + (t or usual))))
+            deep = (cy - by + dy - ay) / 2
+            unit = deep * usual / (t or usual)              # brackets go with the cat, however thick the board is
             if not self.layout and self.data["shelf_thickness"] > 0:        # set on the screen, not on the wall
-                t = self.data["shelf_thickness"] * self.h
-                quad[2:] = (quad[1][0], quad[1][1] + t), (quad[0][0], quad[0][1] + t)
-            boards.append(quad)
-            deep = quad[3][1] - quad[0][1]
-            pygame.draw.polygon(dim, (168, 162, 172), [(x / 8, (y + (0.6 if k < 2 else 1.1) * deep) / 8) for k, (x, y) in enumerate(quad)])
-        if not flat and not self.inverted:                  # a soft shadow on the wall under each board
-            small = pygame.transform.smoothscale(dim, (max(1, self.w // 24), max(1, self.h // 24)))
-            near.blit(pygame.transform.smoothscale(small, (self.w, self.h)), (0, 0))
-        for i, quad in enumerate(boards):
-            self.paint_board(near, quad, flat, random.Random(i), self.inverted)
+                deep = self.data["shelf_thickness"] * self.h
+            boards.append((ax, ay, bx, by, deep, unit, math.dist(a, b) / c.size))
+        parts = []
+        for i, (ax, ay, bx, by, deep, unit, long) in enumerate(boards):
+            length, lean = math.dist((ax, ay), (bx, by)), math.atan2(by - ay, bx - ax)
+            below = [min(q[1], q[3]) - max(ay, by) - deep for q in boards if q[0] < bx and q[2] > ax and q[1] > ay + 2 * deep]
+            unit = min([unit] + [gap / 9 for gap in below if gap > 0])      # leave the shelf underneath some room
+            down = (-math.sin(lean), math.cos(lean))
+            count = 3 if long >= LONG_SHELF else 2
+            first = min(max(0.14 * length, 2.6 * unit), length / 3)
+            for n in range(count):
+                along = lerp(first, length - first, n / (count - 1))
+                # The bracket's picture is 4.4 by 5.4 units; its middle belongs under this spot of the board.
+                x = ax + along * math.cos(lean) + down[0] * (deep + 2.6 * unit)
+                y = ay + along * math.sin(lean) + down[1] * (deep + 2.6 * unit)
+                parts.append((iron, shade, unit / px, lean, x, y, deep))
+            strip = min(wood.get_width(), max(px, round(length / deep * px)))
+            start = random.Random(i).randrange(wood.get_width() - strip + 1)    # no two boards alike
+            plank = pygame.Surface((max(1, round(length)) + 2, max(1, round(deep)) + 2), pygame.SRCALPHA)
+            plank.fill((110, 70, 48, 0))                    # a clear rim keeps the edges smooth when it is turned
+            plank.blit(pygame.transform.smoothscale(wood.subsurface((start, 0, strip, px)).convert_alpha(),
+                                                    (plank.get_width() - 2, plank.get_height() - 2)), (1, 1))
+            parts.append((plank, None, 1, lean, (ax + bx) / 2 + down[0] * deep / 2, (ay + by) / 2 + down[1] * deep / 2, deep))
+        for img, shadow, k, lean, x, y, deep in parts:      # a soft shadow on the wall
+            if shadow:
+                put(dim, shadow, k / 2, lean, x / 2 + 0.2 * deep, y / 2 + 0.3 * deep)
+            else:
+                grey = pygame.Surface(img.get_size(), pygame.SRCALPHA)
+                grey.fill((150, 143, 156))
+                put(dim, grey, 0.5, lean, x / 2 + 0.1 * deep, y / 2 + 0.45 * deep)
+        if not self.inverted:
+            for part in (4, 8, 12, 8, 5, 3, 2, 1):                # blurred by shrinking and growing in small steps
+                dim = pygame.transform.smoothscale(dim, (max(1, self.w // part), max(1, self.h // part)))
+            dim.fill((6, 6, 6), special_flags=pygame.BLEND_RGB_ADD)     # plain white again where there is no shadow
+            near.blit(dim, (0, 0))
+        for img, _, k, lean, x, y, _ in parts:
+            put(near, img, k, lean, x, y)
         if c.ball:
             ring = self.ball_ring()
             near.blit(*yarn_picture(ring))
@@ -955,37 +993,6 @@ class App:
         back = self.light.copy()
         back.blit(near, (0, 0), special_flags=pygame.BLEND_RGB_MULT)
         return back
-
-    @staticmethod
-    def paint_board(near, quad, flat, dice, white=False):
-        """One board, seen from the front, in the four corners of quad."""
-        x0, y0 = int(min(x for x, _ in quad)) - 4, int(min(y for _, y in quad)) - 4
-        w, h = int(max(x for x, _ in quad)) + 5 - x0, int(max(y for _, y in quad)) + 5 - y0
-        big = pygame.Surface((w * 3, h * 3), pygame.SRCALPHA)               # three times as big, for smooth edges
-        at = lambda u, v: tuple(3 * (lerp(lerp(quad[0][k], quad[1][k], u), lerp(quad[3][k], quad[2][k], u), v) - o)
-                                for k, o in ((0, x0), (1, y0)))
-        area = lambda u0, u1, v0, v1: [at(u0, v0), at(u1, v0), at(u1, v1), at(u0, v1)]
-        wood = (188, 189, 194) if white else (128, 78, 46)
-        big.fill((*wood, 0))
-        if flat:
-            pygame.draw.polygon(big, (243, 244, 248) if white else (148, 94, 54), area(0, 1, 0, 1))
-            pygame.draw.polygon(big, (178, 186, 206) if white else (112, 68, 38), area(0, 1, 0.62, 1))
-            pygame.draw.lines(big, (24, 20, 26), True, area(0, 1, 0, 1), 6)
-        else:
-            rows = max(6, int(math.dist(quad[0], quad[3]) * 1.5))
-            wave = [(dice.uniform(3, 9), dice.uniform(0, 6), dice.uniform(0.4, 1.4)) for _ in range(3)]
-            grain = [dice.uniform(-1, 1) for _ in range(rows + 8)]
-            for r in range(rows):
-                v = (r + 0.5) / rows
-                shade = 1.28 - 0.5 * v if v > 0.12 else 1.62               # light falls on the top edge
-                for s in range(60):
-                    u = (s + 0.5) / 60
-                    k = r + 3 + sum(math.sin(u * f + p) * g for f, p, g in wave) * 0.8
-                    j = int(clamp(k, 0, rows + 6))
-                    g = shade * (1 + 0.13 * lerp(grain[j], grain[j + 1], clamp(k - j, 0, 1)))
-                    pygame.draw.polygon(big, tuple(min(255, int(q * g)) for q in wood),
-                                        area(s / 60, (s + 1.3) / 60 if s < 59 else 1, r / rows, min(1, (r + 1.3) / rows)))
-        near.blit(pygame.transform.smoothscale(big, (w, h)), (x0, y0))
 
     def loading(self, part):
         bar = pygame.Rect(self.w // 4, self.h // 2, int(self.w / 2 * part), 6)
@@ -1431,6 +1438,15 @@ class App:
                 due -= wait
 
 
+def put(where, img, scale, lean, x, y):
+    """Draw a picture around its middle, scaled and turned."""
+    if scale != 1:
+        img = pygame.transform.smoothscale(img, (max(1, round(img.get_width() * scale)), max(1, round(img.get_height() * scale))))
+    if abs(lean) > 0.003:
+        img = pygame.transform.rotozoom(img, -math.degrees(lean), 1)
+    where.blit(img, (round(x - img.get_width() / 2), round(y - img.get_height() / 2)))
+
+
 def yarn_picture(ring):
     """A ball of yarn that fills the ring, and where it goes on the screen."""
     (x0, y0), (x1, y1) = ring[0], ring[20]
@@ -1518,7 +1534,7 @@ def main():
     ap.add_argument("--shelves", choices=("real", "project"), default="real",
                     help="real: your wall has shelves; project: draw them too, where the setup has them (default: real)")
     ap.add_argument("--look", choices=("normal", "inverted"), default="normal",
-                    help="inverted: for a dark room; a black wall with a white cat and white shelves (default: normal)")
+                    help="inverted: for a dark room; a black wall with a white cat (default: normal)")
     ap.add_argument("--yarn", choices=("on", "off"), default="off",
                     help="on: the cat also plays with a ball of yarn (default: off)")
     ap.add_argument("--partial", choices=("left", "right"),
