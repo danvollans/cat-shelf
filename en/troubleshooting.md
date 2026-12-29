@@ -28,7 +28,7 @@ cat ~/cat.log
 
 | What happens | What to do |
 | --- | --- |
-| Setup opens instead of the cat | There is no saved setup for these options. A new `--partial` side or `--percent` needs its own. |
+| The shelves are not where you set them up | There is no saved setup for these options, so the default places are used. A new `--partial` side or `--percent` needs its own: add `--setup` once. |
 | "No desktop found" | Log in to the desktop on the Pi itself, as the same user as over SSH |
 | "Run this without sudo" | Leave out `sudo` |
 | It doesn't start at power-on | The Pi must log in to the desktop automatically. See [The start script](start-script.md). |

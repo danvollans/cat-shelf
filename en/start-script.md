@@ -23,7 +23,7 @@ Three rules:
 
 - Log in over SSH as the user who is logged in to the Pi's desktop.
 - Don't use `sudo`.
-- Do the [setup on the wall](setup-on-the-wall.md) first, with a keyboard and mouse. Without a saved setup, the program opens in setup and waits.
+- Do the [setup on the wall](setup-on-the-wall.md) first, with a keyboard and mouse, if you have real shelves. Without a saved setup, the cat plays on the default places.
 
 ## Start at power-on
 

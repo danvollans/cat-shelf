@@ -26,6 +26,13 @@ You don't have to stop first. Starting again with other options replaces what is
 ~/cat-shelf/start.sh --shelves project --mode goblin
 ```
 
+## In a dark room
+
+```bash
+~/cat-shelf/start.sh --look inverted --shelves project                  # a white cat on white shelves, nothing else
+~/cat-shelf/start.sh --look inverted --shelves project --mode cartoon
+```
+
 ## With yarn
 
 ```bash
@@ -45,10 +52,10 @@ You don't have to stop first. Starting again with other options replaces what is
 ~/cat-shelf/start.sh --partial right --percent 35 --mode goblin --shelves project
 ```
 
-A side and percent that you use for the first time opens in setup, so do that once with a keyboard and mouse:
+Each side and percent has a setup of its own. Until you do it, the shelves are in their default places. It needs a keyboard and mouse:
 
 ```bash
-python3 ~/cat-shelf/cat_shelf.py --partial left --percent 60 --shelves project
+python3 ~/cat-shelf/cat_shelf.py --partial left --percent 60 --shelves project --setup
 ```
 
 ## Line it up again
@@ -104,6 +111,8 @@ cd ~/cat-shelf
 python3 cat_shelf.py --seconds 600 --size 1280x720 --fps 24 --video cat-loop.mp4
 # the cartoon cat on the left 60 percent, with drawn shelves
 python3 cat_shelf.py --partial left --percent 60 --mode cartoon --shelves project --seconds 600 --size 1280x720 --fps 24 --video cartoon-left-60.mp4
+# a white cartoon cat for a dark room
+python3 cat_shelf.py --look inverted --mode cartoon --shelves project --seconds 600 --size 1280x720 --fps 24 --video cat-dark.mp4
 # the goblin, half an hour
 python3 cat_shelf.py --mode goblin --shelves project --seconds 1800 --size 1280x720 --fps 24 --video goblin-long.mp4
 # full HD and extra smooth, for a stronger player
