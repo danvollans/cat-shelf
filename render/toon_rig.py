@@ -430,6 +430,7 @@ class Toon(R.Cat):
             t.links.new(mix.outputs[0], out.inputs[0])
             return m, im, pics
 
+        self.two_tone, self.ink = two_tone, ink
         coat, line = two_tone("coat", BODY, SHADE, -0.02), ink()
         me = self.mesh.data
         me.materials.clear()
@@ -453,6 +454,19 @@ class Toon(R.Cat):
         self.lid.use_nodes = True
         self.lid = self.lid.node_tree.nodes.new("ShaderNodeValue")
 
+    def body(self):
+        return [self.mesh, self.head, self.face, self.whiskers]
+
+    def paint_basket(self):
+        for ob, light, dark in zip(self.basket, ((176, 122, 66), (150, 98, 50), (62, 40, 24)), ((128, 82, 42), (108, 66, 32), (62, 40, 24))):
+            ob.data.materials.append(self.two_tone(ob.name, light, dark, 0.30 if ob.name == "weave" else 0.0))
+            if ob.name != "lining":
+                ob.data.materials.append(self.ink())
+                hull = ob.modifiers.new("ink", 'SOLIDIFY')
+                hull.thickness, hull.offset = OUTLINE * 0.8, 1
+                hull.use_flip_normals, hull.use_rim = True, False
+                hull.material_offset = hull.material_offset_rim = 9
+
     def studio(self, res, samples, scale):
         super().studio(res, samples, scale)
         for o, _, _ in self.lights:
@@ -463,7 +477,7 @@ class Toon(R.Cat):
         self.scene.render.film_transparent = True
         self.scene.camera.location.y += FRAME_BACK - 2.0           # the big head needs more room in front
 
-    def mirror_light(self, t):
+    def mirror_light(self, t, dim=0.7):
         self.turned = t
 
     # -- posing --
@@ -479,6 +493,8 @@ class Toon(R.Cat):
             f, h, lift, pitch = p["FR"]
             q = min(1, max(0, (-p["hp"] - 20) / 26))
             p["FR"] = (f + 0.85 * q, h + 0.25 * q, lift, pitch)
+        if p.get("splay"):                                         # scratching: the paws show beside the wider head
+            p["splay"] *= 1.75
         return p
 
     def apply(self, mats, yaw=15.0):

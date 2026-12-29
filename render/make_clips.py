@@ -68,8 +68,29 @@ TURN_STEPS = {"HL": [(0, .12, -3.1), (.30, .46, -3.3), (.64, .80, -3.3), (.96, 1
               "FR": [(0, .19, 3.45), (.37, .53, 3.1), (.71, 1, 3.05)]}
 
 
+# The same for turning away from the room to the wall, and from there on to the other side.
+TO_WALL = {"HL": [(0, .18, -3.1), (.42, .60, -3.2), (.82, 1, -3.1)], "HR": [(0, .38, -3.7), (.62, 1, -3.7)],
+           "FL": [(0, .04, 3.05), (.24, .44, 3.1), (.66, 1, 3.05)], "FR": [(0, .24, 3.45), (.46, .66, 3.2), (.88, 1, 3.45)]}
+FROM_WALL = {"HL": [(0, .38, -3.1), (.62, 1, -3.7)], "HR": [(0, .18, -3.7), (.42, .60, -3.2), (.82, 1, -3.1)],
+             "FL": [(0, .24, 3.05), (.46, .66, 3.2), (.88, 1, 3.45)], "FR": [(0, .04, 3.45), (.24, .44, 3.1), (.66, 1, 3.05)]}
+WALL_YAW = -90.0
+
+
 def solve(cat, p):
     t = p.get("turn", 0)
+    if "wall" in p:                                # 0 to 1: turning to the wall; 1 to 2: and on to the other side
+        w = p["wall"]
+        cat.mirror_light(w / 2, 0.92)
+        if w < 1:
+            return cat.solve_turn(p, w, WALL_YAW - YAW, TO_WALL)
+        out = cat.solve(p) if w == 1 else cat.solve_turn(p, w - 1, WALL_YAW - YAW, FROM_WALL)
+        out["spot"] = True
+        return out
+    if "basket" in p:
+        cat.mirror_light(0)
+        out = cat.solve(p)
+        out.update((k, p[k]) for k in ("basket", "pivot", "alone", "inside") if k in p)
+        return out
     cat.mirror_light(t)
     if p.get("curl", 0) > 0:
         return cat.solve_curl(p)
@@ -184,6 +205,84 @@ def yarn(S):
     return out
 
 
+def moved(p, f, h=0.0, **new):
+    """The same pose somewhere else: f ahead and h up."""
+    q = dict(p, pf=p["pf"] + f, cf=p["cf"] + f, ph=p["ph"] + h, ch=p["ch"] + h, **new)
+    for leg in ("HL", "HR", "FL", "FR"):
+        a, b, *rest = p[leg]
+        q[leg] = (a + f, b + h, *rest)
+    return q
+
+
+def hide(S):
+    """The basket: climbing in, step by careful step, and springing out again."""
+    X, rim = R.BASKET, 3.45
+    c = {"basket": [(dict(S, basket=0, alone=True), YAW)]}
+
+    # In: creeps up, puts its paws on the rim and peers in, lets itself down inside, looks
+    # out at the room and sinks out of sight.
+    n = 186
+    stalk = dict(S, pf=-2.85, ph=3.75, cf=2.95, ch=4.05, cp=2, arch=0.15, n1=30, hp=6, t0=-32, t1=30, t2=0)
+    peer = dict(S, pf=-2.5, ph=4.35, pp=20, cf=2.7, ch=6.3, cp=32, n1=42, hp=-22, t0=-30, t1=60,
+                HL=(-2.6, 0, 0, 0), HR=(-3.1, 0, 0, 0), FL=(4.45, rim, 25, 0), FR=(4.55, rim, 25, 0))
+    reach = dict(S, pf=-0.7, ph=4.8, pp=6, cf=4.7, ch=6.0, cp=-4, arch=0.25, n1=36, hp=-20, t0=-5, t1=40,
+                 HL=(-1.0, 0, -10, 0), HR=(-1.5, 0, -10, 0), FL=(6.2, 1.2, 10, 0), FR=(6.6, 1.0, 10, 0))
+    over = dict(S, pf=2.6, ph=5.6, pp=-4, cf=6.9, ch=5.1, cp=2, arch=0.55, n1=50, hp=-8, t0=2, t1=50,
+                HL=(4.2, rim, 35, 0), HR=(1.4, 1.6, 40, -20), FL=(7.4, 0.3, 10, 0), FR=(7.6, 0.3, 10, 0))
+    inside = moved(R.SIT, X - 0.9, 0.2, t0=62, t1=45, t2=40, ts=0, floor=0, glide=0)
+    poses = keys(n, (0, S), (16, stalk), (26, stalk), (44, peer), (56, peer), (76, reach), (94, over), (112, inside), (124, inside), (n - 1, inside))
+    for i, p in enumerate(poses):
+        def step(leg, a, b, high):                 # an extra arc while a paw changes place
+            if a < i < b:
+                f, h, l, r = p[leg]
+                p[leg] = (f, h + high * math.sin(math.pi * (i - a) / (b - a)), l, r)
+        step("FR", 26, 37, 0.7), step("FL", 34, 44, 0.7), step("FR", 57, 68, 1.3), step("FL", 65, 76, 1.3)
+        step("HL", 57, 67, 0.3), step("HR", 66, 76, 0.3), step("HL", 76, 94, 1.0), step("HR", 90, 108, 2.6)
+        p["ts"] = p.get("ts", 0) + track(i, (0, 0), (16, 0), (18, 1), (26, 1), (30, 0), (n, 0)) * 16 * math.sin(i * 0.9)
+        if i > 76:                                 # over the rim, and the front paws stay inside the weave
+            up = 1.1 * math.sin(math.pi * min(1, max(0, (i - 90) / 22)))
+            p["ph"], p["ch"] = p["ph"] + up, p["ch"] + up * 0.5
+            for leg in ("FL", "FR"):
+                p[leg] = (min(p[leg][0], X + 0.9), max(p[leg][1], 0.6), *p[leg][2:])
+        # Down to the eyes first, one more look around, then gone.
+        down = 2.3 * track(i, (0, 0), (124, 0), (142, 1), (n, 1)) + 5.0 * track(i, (0, 0), (152, 0), (n - 1, 1))
+        turn = track(i, (0, 0), (104, 0), (120, 1), (n, 1))
+        q = moved(p, 0, -down, basket=X, pivot=X, floor=0 if i >= 76 else 1, inside=i >= 106)
+        q["hy"] = -24 * track(i, (0, 0), (140, 0), (145, 1), (147, 1), (152, -0.6), (156, -0.6), (162, 0), (n, 0))
+        q["ear"] = 10 * track(i, (0, 0), (16, 1), (100, 1), (110, 0), (n, 0))
+        poses[i] = (q, YAW + 66 * turn)
+    c["climb"] = poses
+
+    # Out: up in one leap, over the rim, down on something nobody else can see.
+    n = 92
+    deep = moved(R.SIT, -X - 2.0, -7.6, floor=0, t0=60, t1=30, glide=0)
+    burst = dict(R.LEAP, pf=-X - 0.4, ph=3.3, pp=56, cf=-X + 2.3, ch=6.8, cp=44, n1=50, hp=8, t0=-88, t1=8, floor=0,
+                 FL=(-X + 4.4, 6.4, 50, -10), FR=(-X + 4.1, 5.9, 45, -10), HL=(-X - 0.5, 0.4, 0, -20), HR=(-X, 0.4, 0, -20))
+    fly = moved(R.TUCK, -2.9, 2.4)
+    rise = moved(burst, -2.8, -3.6)
+    fall = moved(dict(R.REACH, hp=-16, t0=-12, t1=40), 0.0, 1.5)
+    pounce = dict(S, pf=-2.4, ph=4.75, pp=-14, cf=2.6, ch=3.3, cp=-20, arch=0.1, n1=24, hp=-22, t0=10, t1=60, t2=30,
+                  HL=(-2.6, 0, 0, 0), HR=(-3.2, 0, 0, 0), FL=(4.9, 0, 40, 0), FR=(5.1, 0, 40, 0))
+    alert = dict(S, ph=4.3, ch=4.7, n1=60, hp=6, t0=0, t1=70)
+    marks = ((0, deep), (3, rise), (6, burst), (12, fly), (16, fall), (19, pounce), (50, pounce), (60, alert), (78, alert), (91, S))
+    poses = keys(n, *marks)
+    for i, p in enumerate(poses):
+        if i < 19:                                 # one unbroken flight, not a stop at every pose
+            k = next(j for j in range(len(marks)) if marks[j + 1][0] > i or marks[j + 1][0] == 19)
+            p = mix(marks[k][1], marks[k + 1][1], (i - marks[k][0]) / (marks[k + 1][0] - marks[k][0]))
+        on = track(i, (0, 0), (22, 0), (25, 1), (46, 1), (50, 0), (n, 0))
+        for leg, phase in (("FR", 0.0), ("FL", math.pi)):               # quick swats, left and right
+            hit = max(0, math.sin((i - 23) * 2 * math.pi / 10 + phase)) * on
+            f, h, l, r = p[leg]
+            p[leg] = (f - 0.7 * hit, h + 1.5 * hit, l + 12 * hit, r - 25 * hit)
+        p["hy"] = 9 * on * math.sin((i - 23) * 2 * math.pi / 10) + track(i, (0, 0), (58, 0), (63, -40), (69, -40), (76, 24), (82, 24), (91, 0))
+        p["ts"] = 30 * track(i, (0, 0), (20, 0), (26, 1), (60, 1), (74, 0), (n, 0)) * math.sin(i * 0.55)
+        p["floor"] = 0 if i < 19 else 1
+        poses[i] = (dict(p, basket=-X, pivot=-X, inside=i < 8), YAW + 66 * (1 - ease(min(1, i / 3))))
+    c["spring"] = poses
+    return c
+
+
 def clips(cat):
     S, walk = R.STAND, R.walk_poses()
     c = {"walk": [(p, YAW) for p in walk],
@@ -245,15 +344,21 @@ def clips(cat):
 
     # A long stretch: the front paws step far out past the head until the legs are
     # straight, the chest sinks between them, the rump stays high and the tail curls over.
-    n = 72
-    deep = dict(R.STRETCH, ch=R.STRETCH["ch"] - 0.12, pf=R.STRETCH["pf"] - 0.12, n1=48, hp=8, t1=235)
-    reach = keys(n, (0, S), (20, R.STRETCH), (32, deep), (46, deep), (52, R.STRETCH), (71, S))
+    n = 90
+    deep = dict(R.STRETCH, ch=R.STRETCH["ch"] - 0.12, pf=R.STRETCH["pf"] - 0.12, n1=70, hp=54, t1=235)
+    reach = keys(n, (0, S), (20, dict(R.STRETCH, n1=46, hp=12)), (34, deep), (62, deep), (70, R.STRETCH), (89, S))
     near, far = R.STRETCH["FL"][0], R.STRETCH["FR"][0]
-    tread(reach, FR=[(.03, .15, far, .45), (.83, .95, S["FR"][0], .45)], FL=[(.13, .25, near, .45), (.74, .86, S["FL"][0], .45)])
+    tread(reach, FR=[(.025, .12, far, .45), (.87, .96, S["FR"][0], .45)], FL=[(.105, .20, near, .45), (.79, .88, S["FL"][0], .45)])
     for i, p in enumerate(reach):
-        w = track(i, (0, 0), (20, 0), (30, 1), (46, 1), (56, 0), (n, 0))
-        p["ts"] = 14 * w * math.sin((i - 20) * 0.45)
+        w = track(i, (0, 0), (20, 0), (30, 1), (62, 1), (72, 0), (n, 0))
         p["pp"] += 0.5 * w * math.sin(i * 1.9)     # the little shiver
+        p["hp"] += 1.5 * w * math.sin(i * 0.35)
+        p["shut"] = track(i, (0, 0), (22, 0), (29, 1), (66, 1), (71, 0), (n, 0))
+        p["ear"] = track(i, (0, 0), (24, 0), (32, 14), (62, 14), (70, 0), (n, 0))
+        # At the end of the stretch the tail sways, and its tip flicks.
+        q = track(i, (0, 0), (42, 0), (50, 1), (74, 1), (86, 0), (n, 0))
+        p["ts"] = 24 * q * math.sin((i - 42) * 0.42)
+        p["t2"] += 45 * q * math.sin((i - 42) * 0.42 - 0.8)
     c["stretch"] = [(p, YAW) for p in reach]
 
     c["yarn"] = [(p, YAW) for p in yarn(S)]
@@ -292,6 +397,44 @@ def clips(cat):
         turn.append((dict(S, turn=t, ph=S["ph"] - 0.25 * dip, ch=S["ch"] - 0.2 * dip,
                           n1=S["n1"] - 8 * dip, hp=-8 * dip), YAW))
     c["turn"] = turn
+
+    # Scratching: turns its back to the room, sits back on its hind feet, stretches up and
+    # drags its claws down the wall, one paw after the other. Then on round to the other side.
+    n = 22
+    for name, base, yaw in (("to_wall", 0, YAW), ("from_wall", 1, WALL_YAW)):
+        c[name] = []
+        for i in range(1, n + 1):
+            t = i / n
+            dip = math.sin(math.pi * t)
+            c[name].append((dict(S, wall=base + t if i < n or base else 1, ph=S["ph"] - 0.25 * dip, ch=S["ch"] - 0.2 * dip,
+                                 n1=S["n1"] - 8 * dip, hp=-8 * dip), YAW if i < n and not base else WALL_YAW))
+    n, W = 132, dict(S, wall=1)
+    sink = dict(W, pf=-1.9, ph=2.5, pp=38, cf=2.1, ch=6.0, cp=42, arch=0.1, n1=80, hp=30, t0=-30, t1=20, t2=0, ts=40,
+                HL=(-0.6, 0, 40, 0), HR=(-1.0, 0, 40, 0), FL=(4.2, 4.2, 40, -40), FR=(4.3, 4.6, 40, -40))
+    tall = dict(sink, pf=-1.1, ph=1.35, pp=66, cf=1.15, ch=6.2, cp=62, n1=78, hp=48, ts=62, splay=15,
+                HL=(0.7, 0, 78, 0), HR=(0.5, 0, 78, 0), FL=(3.6, 9.9, 110, 58), FR=(3.6, 9.9, 110, 58))
+    up = tread(flow(30, (0, W), (0.5, sink), (1, tall)), HL=[(.12, .40, -0.6, .35), (.52, .80, 0.7, .25)],
+               HR=[(.30, .58, -1.0, .35), (.68, .96, 0.5, .25)])
+    scratch = up + [dict(tall) for _ in range(72)] + up[::-1]
+    for i in range(24, 108):                       # slow pulls, left and right in turn
+        on = ease(max(0, min(1, (i - 24) / 6, (107 - i) / 6)))
+        a = 2 * math.pi * (i - 30) / 24
+        p = scratch[i]
+        for leg, shift in (("FL", 0.0), ("FR", 0.5)):
+            q = (a / (2 * math.pi) + shift) % 1
+            # Three quarters of a stroke is the pull down, then a quick reach back up.
+            drop = ease(q / 0.72) if q < 0.72 else 1 - ease((q - 0.72) / 0.28)
+            off = math.sin(math.pi * max(0, (q - 0.72) / 0.28))
+            f, h, l, r = p[leg]
+            p[leg] = (f - 0.5 * on * off, h - 2.0 * on * drop, l, r)
+        p["ch"] += 0.16 * on * math.cos(2 * a)
+        p["hy"] = 7 * on * math.sin(a)
+        p["hr"] = 5 * on * math.sin(a)
+        p["ear"] = 12 * on
+        p["ts"] += 8 * on * math.sin(a / 2)
+    c["scratch"] = [(p, WALL_YAW) for p in scratch]
+
+    c.update(hide(S))
 
     crouch = steps(keys(26, (0, S), (12, R.CROUCH), (25, R.CROUCH)), 1, 11, ("HL", "HR"), 0.2)
     for i, p in enumerate(crouch):                 # the wiggle before the jump
@@ -359,7 +502,7 @@ def main():
         # Where the shelf surface under the middle of the cat lands in the frame.
         drop = (1.55 - R.GROUND) * math.cos(math.radians(3)) * ppu
         with open(os.path.join(out, "clips.json"), "w") as f:
-            json.dump({"fps": FPS, "rates": RATES, "size": res, "units_per_px": 1 / ppu, "stride": STRIDE, "pace_stride": SHORT,
+            json.dump({"basket": R.BASKET * math.cos(YAW * R.D), "basket_wide": R.basket.WIDE + 0.15, "basket_foot": 2.1, "fps": FPS, "rates": RATES, "size": res, "units_per_px": 1 / ppu, "stride": STRIDE, "pace_stride": SHORT,
                        "body": 8.5, "yarn": YARN, "anchor": [res[0] / 2 + 2.0 * ppu, res[1] / 2 + drop],
                        "clips": {k: len(v) for k, v in c.items()}}, f, indent=1)
     only = a.only.split(",") if a.only else c
@@ -368,7 +511,8 @@ def main():
         path = os.path.join(out, f"{k}_{i:03d}.png")
         if not os.path.exists(path):
             cat.apply(solve(cat, p), y)
-            wide = res[0] + (WIDE * res[0] // RES[0] if k == "turn" else 0)
+            more = WIDE if k in ("turn", "to_wall", "from_wall") else int(28 * RES[0] / SCALE) - RES[0] if k in ("climb", "spring") else 0
+            wide = res[0] + more * res[0] // RES[0]
             cat.scene.render.resolution_x = wide
             cat.scene.camera.data.ortho_scale = SCALE * wide / res[0]
             cat.render(path)

@@ -28,8 +28,14 @@ To get the newest version later, run `git -C ~/cat-shelf pull`. Your own setup
 (`shelves.json` and `my_shelves.json`) stays as it is.
 
 A bar shows while the pictures load. Then the cat plays for as long as the program
-runs. In every round of about a minute it licks a paw, stretches, jumps, sleeps and
-plays with the yarn, each time in a new random order.
+runs. In every round of about two minutes it licks a paw, stretches, scratches the wall,
+jumps, sleeps, plays with the yarn and hides in its basket, each time in a new random order.
+
+The basket is part of the projection. Each time the program starts, it appears on a random
+shelf and stays there. When the cat jumps to that shelf, it creeps into the basket,
+is gone for 2 seconds, then springs out and attacks thin air. The basket needs at least two
+shelves, one of them at least 1.5 cat lengths long and without yarn on it. The cat only
+scratches where there is about 1.4 cat lengths of free lit wall above the shelf.
 
 There are two cats: the normal black one, and a cartoon one with a big round head, large
 eyes and black outlines. For the cartoon cat, add `--mode cartoon` to the command:
@@ -52,6 +58,16 @@ walks out of another one on a different shelf. Good to know:
   On shorter ones he does the backflip instead.
 - He has no use for yarn, so take the real ball away. He is as tall as
   the cat is long, so + and - in setup change his size too.
+
+### No shelves on the wall?
+
+Add `--shelves project`, and the program draws the shelves too:
+
+    python3 ~/cat-shelf/cat_shelf.py --shelves project
+
+They appear exactly where your setup or your measurements put them, with the same length and
+thickness. The ball of yarn is drawn as well, since a real one has nothing to sit on. This
+works with every `--mode`. The default, `--shelves real`, is for a wall that has real shelves.
 
 ## 3. Use your shelf measurements (best results)
 
