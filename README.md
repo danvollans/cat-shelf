@@ -118,7 +118,10 @@ https://blendswap.com/blend/18519, CC-BY 4.0
 ## Making new pictures
 
 `render/` holds the scripts that pose and render the cat in Blender 5.3. They need the
-model file from TurboSquid:
+model file, which is licensed separately and not included:
 
-    blender -b --disable-autoexec --python-exit-code 1 --python render/make_sleek_clips.py -- riggedcat.blend frames --gpu HIP
+    blender -b --disable-autoexec --python-exit-code 1 --python render/make_clips.py -- Cat1.blend frames --gpu HIP
     python3 render/pack_clips.py frames cat_clips
+
+Leave out `--gpu HIP` to render without a graphics card, or use `OPTIX` for NVIDIA.
+`--draft` makes smaller pictures for a quick look.
