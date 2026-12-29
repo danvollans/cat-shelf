@@ -96,7 +96,7 @@ the desktop automatically (`sudo raspi-config`, System Options).
 - **Cat looks grey:** dim the room. Press L in setup to try a lower light level.
 - **Cat floats or sinks:** press Space and line the shelves up again.
 - **Jerky motion, or the program closes while loading:** choose 1280x720 in the Pi's
-  Screen Configuration. It needs about 400 MB of free memory at that size and 800 MB at
+  Screen Configuration. It needs about 450 MB of free memory at that size and 900 MB at
   1920x1080, so a Pi with 1 GB should always use 1280x720.
 - **Cat jumps through a shelf:** shelves stacked directly above each other leave
   no clear path. Staggered shelves look best.
