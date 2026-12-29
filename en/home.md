@@ -9,6 +9,22 @@ A small projector and a Raspberry Pi make a black cat live on your shelves. It s
 
 ![The black cat stretching on a shelf](images/black-cat.jpg)
 
+## See it in action
+
+The black cat hides in its basket, then springs out:
+
+![The black cat climbs into a basket, disappears, and springs out](images/cat-basket.gif)
+
+`--mode goblin` shows a goblin instead:
+
+![The goblin opening a portal](images/goblin.jpg)
+
+He leaves through a magic portal and comes out on another shelf:
+
+![The goblin walks into a portal and out of another one](images/goblin-portal.gif)
+
+These are previews on a pretend wall, made by the program itself.
+
 ## Start here
 
 | If you want to | Read |
