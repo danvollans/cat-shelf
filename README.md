@@ -17,12 +17,24 @@ projector, and a keyboard and mouse for setup.
 
 ## 2. Copy the files and start
 
-In a terminal on the Pi's desktop (not over SSH):
+In a terminal on the Pi's desktop:
 
     sudo apt update
     sudo apt install git python3-pygame
     git clone https://github.com/danvollans/cat-shelf.git ~/cat-shelf
     python3 ~/cat-shelf/cat_shelf.py
+
+The first time, setup opens, and it needs a keyboard and mouse (see step 4). After that you can start the cat over SSH,
+with nothing plugged into the Pi but the projector:
+
+    ~/cat-shelf/start.sh
+    ~/cat-shelf/start.sh --mode cartoon --shelves project
+    ~/cat-shelf/start.sh stop
+
+It runs in the background, so you can close the SSH window. It takes the same options as
+`cat_shelf.py`, hides the mouse pointer, and stops the cat that was already playing, so there
+is never more than one. Log in over SSH as the user who is logged in to the Pi's desktop. If the cat does
+not appear, look in `~/cat.log`.
 
 To get the newest version later, run `git -C ~/cat-shelf pull`. Your own setup
 (`shelves.json`, `my_shelves.json` and the ones for `--partial`) stays as it is.
@@ -149,13 +161,29 @@ level. **Space** saves and plays, and **Space** again returns to setup. **Esc** 
 
 ## 5. Start by itself at power-on (optional)
 
-    mkdir -p ~/.config/labwc
-    echo 'python3 ~/cat-shelf/cat_shelf.py --layout ~/cat-shelf/my_shelves.json &' >> ~/.config/labwc/autostart
+Put the options you want after `at-boot`:
+
+    ~/cat-shelf/start.sh at-boot --mode cartoon --shelves project
+
+Run it again to change the options, or run `~/cat-shelf/start.sh not-at-boot` to undo it.
+The Pi must log in to the desktop automatically. On a Raspberry Pi, set that with
+`sudo raspi-config` (System Options), and keep the screen from going dark with:
+
     sudo raspi-config nonint do_blanking 1
 
-Leave out the `--layout` part if you did not measure, and add `--mode cartoon` or
-`--mode goblin` before the `&` for one of the others. The Pi must also log in to
-the desktop automatically (`sudo raspi-config`, System Options).
+### Hide the pointer
+
+The Raspberry Pi's desktop may keep showing the mouse pointer when no mouse is plugged in. Do this
+once, and `start.sh` hides it from then on:
+
+    sudo apt install -y wtype
+    mkdir -p ~/.config/labwc
+    F=~/.config/labwc/rc.xml
+    [ -f $F ] || echo '<openbox_config></openbox_config>' > $F
+    grep -q HideCursor $F || sed -i.bak -E 's#</(openbox|labwc)_config>#<keyboard><keybind key="A-W-h"><action name="HideCursor"/><action name="WarpCursor" x="-1" y="-1"/></keybind></keyboard></\1_config>#' $F
+    pkill -HUP -x labwc
+
+Other desktops, such as the Orange Pi's, should not need this.
 
 ## If something is off
 
