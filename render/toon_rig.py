@@ -18,6 +18,7 @@ from cat_rig import D, K, rx
 BODY, SHADE, LINE = (28, 50, 60), (11, 23, 28), (3, 6, 8)       # screen colours, 0 to 255
 EAR, EAR_SHADE, NOSE, TONGUE = (92, 86, 116), (62, 58, 84), (122, 84, 82), (198, 92, 106)
 HEAD = Vector((0, -3.95, 6.30))             # middle of the head in the standing pose, in pose units
+NECK_CUT, NECK_R = Vector((0, -2.45, 4.95)), (0.62, 0.66)       # where the new neck starts, and its half width and height at the head
 SIZE = Vector((1.50, 1.36, 1.24))           # half its width, depth and height
 EYE_AT, EYE_R = (34.0, 6.0), 0.60           # degrees to the side and up; radius
 MOUTH_AT, MOUTH_R = (0.0, -27.0), 0.80
@@ -33,6 +34,11 @@ class Toon(R.Cat):
     def prepare(self):
         super().prepare()
         self.simplify()
+        g = self.mesh.vertex_groups.new(name="nape")
+        for i, q in self.nape:
+            g.add([i], q, 'REPLACE')
+        m = self.mesh.modifiers.new("nape", 'SMOOTH')              # no folds, however the neck bends
+        m.factor, m.iterations, m.vertex_group = 0.5, 30, "nape"
         self.build_head()
         self.mouth = (HEAD + self.skull(self.way(0, -30))) / K
 
@@ -100,8 +106,89 @@ class Toon(R.Cat):
                 grow = 1 + tail * (1.10 / (1 - 0.38 * u ** 1.3) - 1)
                 x, z = x * grow, self.fine[0].z + (z - self.fine[0].z) * grow
             v.co = (x, c[1], z / K)
+        self.build_neck(bm, w)
         bm.to_mesh(me)
         bm.free()
+
+    def build_neck(self, bm, w):
+        """Swap what is left of the real throat for a plain smooth neck that ends inside the head."""
+        ids = {g.name: g.index for g in self.mesh.vertex_groups}
+        at, way = NECK_CUT / K, (HEAD - NECK_CUT).normalized()
+        cut = bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=at, plane_no=way, clear_outer=True)
+        ring = [v for v in cut["geom_cut"] if isinstance(v, bmesh.types.BMVert)]
+        # Put the cut's points in order around the neck.
+        loop, left = [ring[0]], set(ring[1:])
+        while left:
+            near = [e.other_vert(loop[-1]) for e in loop[-1].link_edges if e.is_boundary]
+            step = next((o for o in near if o in left), None)
+            if step is None:
+                break
+            loop.append(step)
+            left.discard(step)
+        mid = sum((v.co for v in loop), Vector()) / len(loop)
+        goal, side = HEAD / K, Vector((1, 0, 0))
+        up = way.cross(side)
+        if up.z < 0:
+            up.negate()
+        was = [dict(v[w].items()) for v in loop]
+        rows, last = 14, loop
+        for k in range(1, rows + 1):
+            t = k / rows
+            ease = t * t * (3 - 2 * t)
+            row = []
+            for v, old in zip(loop, was):
+                d = v.co - mid
+                a = math.atan2(d.dot(up), d.dot(side))
+                end = goal + (side * math.cos(a) * NECK_R[0] + up * math.sin(a) * NECK_R[1]) / K
+                n = bm.verts.new(v.co.lerp(end, t) + (end - v.co - (goal - mid)) * (ease - t))
+                share = {i: q * (1 - ease) for i, q in old.items()}
+                for name, q in (("neck3", ease * (1 - t)), ("head", ease * t)):
+                    share[ids[name]] = share.get(ids[name], 0) + q
+                for i, q in share.items():
+                    n[w][i] = q
+                row.append(n)
+            m = len(loop)
+            for j in range(m):
+                bm.faces.new((last[j], last[(j + 1) % m], row[(j + 1) % m], row[j])).smooth = True
+            last = row
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        # Blend the joint, both its shape and which bones it follows.
+        bm.verts.ensure_lookup_table()
+        bm.verts.index_update()
+        zone = []
+        for v in bm.verts:
+            far = (v.co - at).dot(way) * K
+            if v.co.z * K > 2.2 and far > -1.7:
+                zone.append((v, min(1, (far + 1.7) / 1.1)))
+        stay = set(last)
+        zone = [(v, q) for v, q in zone if v not in stay]
+        for _ in range(60):
+            new = [(v, v.co.lerp(sum((e.other_vert(v).co for e in v.link_edges), Vector()) / len(v.link_edges), 0.5 * q)) for v, q in zone]
+            for v, c in new:
+                v.co = c
+        names = sorted({i for v, _ in zone for i in v[w].keys()})
+        W = np.zeros((len(bm.verts), len(names)))
+        for v in bm.verts:
+            for i, q in v[w].items():
+                if i in names:
+                    W[v.index, names.index(i)] = q
+        ends = np.array([(e.verts[0].index, e.verts[1].index) for e in bm.edges])
+        count = np.bincount(ends.ravel(), minlength=len(W))[:, None]
+        hold = np.zeros((len(W), 1))
+        for v, q in zone:
+            hold[v.index] = 0.5 * q
+        for _ in range(60):
+            s = np.zeros_like(W)
+            np.add.at(s, ends[:, 0], W[ends[:, 1]])
+            np.add.at(s, ends[:, 1], W[ends[:, 0]])
+            W += (s / count - W) * hold
+        for v, _ in zone:
+            for i, q in zip(names, W[v.index]):
+                if q > 1e-4:
+                    v[w][i] = q
+                elif i in v[w]:
+                    del v[w][i]
+        self.nape = [(v.index, q) for v, q in zone]
 
     def build_head(self):
         """A round head with ears, nose and whiskers, and flat patches for the eyes and mouth."""
