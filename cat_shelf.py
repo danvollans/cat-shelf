@@ -526,6 +526,7 @@ class Goblin(Cat):
         self.cut = None         # (x, side): he shows only on that side (-1 or 1) of a portal
         self.tilt, self.left, self.seen = 0.0, 0.0, True
         self.go_home = self.is_home = False
+        self.tricks = []
         self.shelf, self.right = 0, True
         _, self.x, out = self.spots(0, True)
         self.ahead = out - self.x                   # where the next portal opens, seen from him
@@ -622,6 +623,53 @@ class Goblin(Cat):
         self.cut = None
         self.shut_portal(gate)
 
+    def path(self, steps, back=False, scale=1.0):
+        """Play (clip, picture, how far it moves him) steps, or play them backwards."""
+        for clip, i, far in reversed(steps) if back else steps:
+            if not back:
+                self.step_on(far * scale)
+            yield from self.play(clip, [i])
+            if back:
+                self.step_on(-far * scale)
+
+    def cartwheels(self):
+        """Cartwheel across the shelf and back again. Returns False if the shelf is too short."""
+        meta = self.frames.meta
+        (ax, _), (bx, _) = self.shelves[self.shelf]
+        begin, edge = self.x, 0.20 * self.unit
+        behind = ((self.x - ax if self.right else bx - self.x) - edge) / self.unit
+        ahead = ((bx - self.x if self.right else self.x - ax) - edge) / self.unit
+        far, count = sum(meta["wheel"]), self.frames.count["walk"]
+        steps = []                                  # to make room he first creeps backwards
+        if ahead < far:
+            steps = [("off", i, m) for i, m in enumerate(meta["off"])] + [("stop", i, m) for i, m in enumerate(meta["stop"])]
+            loop, n = [("walk", i, meta["stride"] / count) for i in range(count)], len(meta["off"])
+            room = sum(m for _, _, m in steps)
+            if room > behind + 0.05:
+                return False
+            while ahead + room < far and room + meta["stride"] <= behind:
+                steps[n:n] = loop
+                room += meta["stride"]
+            ahead += room
+        scale = min(1, ahead / far)
+        if scale < 0.8:
+            return False
+        wheel = [("wheel", i, m) for i, m in enumerate(meta["wheel"])]
+        yield from self.path(steps, back=True)
+        yield from self.path(wheel, scale=scale)
+        yield from self.wait(0.25)
+        yield from self.path(wheel, back=True, scale=scale)
+        yield from self.path(steps)
+        self.x, self.y = begin, self.height(begin)
+        return True
+
+    def trick(self):
+        """The backflip and the cartwheels take turns, in random order."""
+        if not self.tricks:
+            self.tricks = random.sample(["flip", "wheel"], 2)
+        if self.tricks.pop() == "flip" or not (yield from self.cartwheels()):
+            yield from self.play("flip")
+
     def live(self):
         yield
         home = (0, True, None, self.x)
@@ -629,7 +677,8 @@ class Goblin(Cat):
             for _ in range(random.randint(1, 2)):
                 yield from self.play("toss")
             yield from self.play("stand_up")
-            yield from self.play("stab")
+            for act in random.sample([lambda: self.play("stab"), self.trick], 2):
+                yield from act()
             others = [i for i in range(len(self.shelves)) if i != self.shelf] or [self.shelf]
             going = self.go_home
             shelf, right = (0, True) if going else (random.choice(others), random.random() < 0.5)
