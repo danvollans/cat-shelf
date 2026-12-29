@@ -1,8 +1,8 @@
 # Cat shelf: a black cat projected onto real shelves (cartoon version)
 
-This is the `cartoon` branch: the same cat and moves, drawn as one flat black shape with
-plain green eyes and no light or shade. The realistic cat is on `main`. Switch between
-them on the Pi, then start the program again:
+This is the `cartoon` branch: the same moves, played by a cartoon cat with a big round
+head, large eyes, flat colours and black outlines. The realistic cat is on `main`. Switch
+between them on the Pi, then start the program again:
 
     git -C ~/cat-shelf pull
     git -C ~/cat-shelf switch cartoon
@@ -10,7 +10,7 @@ them on the Pi, then start the program again:
 
 Your own setup works for both.
 
-The Pi plays a sleek black cat that sits, washes a paw, stretches, naps, plays with yarn, walks, turns and jumps
+The Pi plays a black cartoon cat that sits, washes a paw, stretches, naps, plays with yarn, walks, turns and jumps
 between your real shelves. A projector cannot project black, so the program
 lights the wall softly and leaves the cat dark. Dim the room: the darker it is,
 the blacker the cat.
@@ -115,26 +115,18 @@ To try it on a laptop: `pip install pygame-ce` (works with newer Python than `py
 
 ## Credit
 
-Cat model: "3D Black and white Cat rigged" by cherrsie, TurboSquid item 2253779,
-Standard License. Changes: all black, new eyes, and all movements made for this
-project, rendered to pictures. The model file is not included and may not be passed
-on. The pictures are here for this project: under TurboSquid's license they may not be
-sold or offered as stock images, or used to train AI.
-
-The walk's timing comes from "Rigged and animated Cat" by JonasDichelle,
-https://blendswap.com/blend/18519, CC-BY 4.0
-(https://creativecommons.org/licenses/by/4.0/).
+The body is built on a bought cat model that is licensed separately. The model is not
+included; only the finished pictures are here. The cartoon head, face, colours and all
+movements were made for this project.
 
 ## Making new pictures
 
 `render/` holds the scripts that pose and render the cat in Blender 5.3. They need the
-model file from TurboSquid:
+model file, which is licensed separately and not included:
 
-    blender -b --disable-autoexec --python-exit-code 1 --python render/make_sleek_clips.py -- riggedcat.blend frames --gpu HIP
-    python3 render/pack_clips.py frames cat_clips
+    blender -b --disable-autoexec --python-exit-code 1 --python render/make_toon_clips.py -- Cat1.blend frames
+    python3 render/pack_clips.py frames cat_clips --no-shadow
 
-The cartoon pictures are made from those same frames, before packing:
-
-    blender -b --disable-autoexec --python-exit-code 1 --python render/eyes.py -- riggedcat.blend eyes.json
-    python3 render/flat_look.py frames flat eyes.json
-    python3 render/pack_clips.py flat cat_clips --no-shadow
+Flat colours render quickly, so no graphics card is needed. `--draft` makes smaller
+pictures for a quick look. `render/toon_rig.py` turns the model into the cartoon cat, and
+`render/draw_face.py render/face` paints the eyes and mouths.
