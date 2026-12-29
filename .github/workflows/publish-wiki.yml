@@ -1,0 +1,37 @@
+# Wiki.js can't use a single folder of a repository, so this copies wiki/ to a branch of its own.
+name: Publish the wiki
+
+on:
+  push:
+    branches: [main]
+    paths: [wiki/**, .github/workflows/publish-wiki.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: publish-wiki
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          sparse-checkout: wiki
+      - name: Copy wiki/ to the wiki branch
+        run: |
+          # Wiki.js expects the pages in a folder named after their language. Version 2 then looks
+          # for the pictures outside that folder, so they are there as well.
+          tree=$(printf '040000 tree %s\t%s\n' \
+            "$(git rev-parse HEAD:wiki)" en "$(git rev-parse HEAD:wiki/images)" images | git mktree --missing)
+          parent=()
+          if git fetch --quiet --depth=1 origin wiki; then
+            [ "$(git rev-parse FETCH_HEAD^{tree})" = "$tree" ] && echo "Nothing has changed." && exit 0
+            parent=(-p "$(git rev-parse FETCH_HEAD)")
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          commit=$(git commit-tree "$tree" "${parent[@]}" -m "Wiki pages from ${GITHUB_SHA::7}")
+          git push origin "$commit:refs/heads/wiki"
