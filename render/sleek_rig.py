@@ -14,6 +14,7 @@ import bmesh
 import numpy as np
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
+from mathutils.kdtree import KDTree
 
 import cat_rig
 from cat_rig import D, GROUND, rx
@@ -21,24 +22,15 @@ from cat_rig import D, GROUND, rx
 K = 20.0                       # pose units per armature unit
 Y0 = 0.4                       # shift so the paws' middle sits at the origin
 TAIL_N = 14
-# Lumps of a sitting cat, from the hip: side, forward, up, half length, height, width, lean.
-SEAT = ((0.0, 0.15, 0.25, 1.15, 1.50, 1.05, -35),
-        (0.66, 0.70, 0.35, 1.30, 1.15, 0.56, -18))
-# The same muscles while the cat stands: small enough to lie hidden inside the body.
-REST_RUMP = (0.0, 0.60, -0.40, 0.75, 0.50, 0.42, 0)
-REST_THIGH = (0.60, 0.40, 0.24)      # half length along the thigh bone, half depth, half width
+FRONT = 3.55                   # where the front paws stand
 TURN_LAG = 0.42                # how far the hips trail the head in a turn
 CURL_BODY, CURL_MID, CURL_TAIL = 33.0, 0.4, 75.0   # bend of the body per unit, its middle, and of the tail's base
-# The sleeping loaf: forward, side, drop below the spine, half length, half height, half width.
-LOAF = tuple((f, 0.0, 0.48 + 0.12 * max(0, f), 1.2, 1.42 - 0.04 * f * f - 0.12 * max(0, f), 1.12 - 0.03 * f * f)
-             for f in (-2.4, -2.0, -1.6, -1.2, -0.8, -0.4, 0, 0.4, 0.8, 1.2)) \
-    + ((-1.7, -0.5, 0.85, 1.5, 1.05, 0.75), (0.1, -1.0, 1.35, 1.7, 0.95, 0.95))
 FACE = ("lid", "lip", "brow", "chin", "cheek", "temple", "nose", "jaw", "forehead", "tongue", "teeth")
 
 
 class Sleek(cat_rig.Cat):
     def __init__(self, path, old_path, res=(720, 560), samples=48, scale=16.0, smooth=2):
-        self.gait = read_gait(old_path)
+        self.gait, self.base = read_gait(old_path), None
         bpy.ops.wm.open_mainfile(filepath=path, use_scripts=False)
         self.scene = bpy.context.scene
         self.arm, self.mesh = bpy.data.objects["rig"], bpy.data.objects["3"]
@@ -170,6 +162,155 @@ class Sleek(cat_rig.Cat):
         self.h0 = {b.name: b.head_local * K for b in arm.data.bones}
         self.t0 = {b.name: b.tail_local * K for b in arm.data.bones}
         self.fine = [p * K for p in fine]
+        self.measure(mesh, to_arm)
+
+    def measure(self, mesh, to_arm):
+        """Take the standing cat's own measurements: the trunk, as cross-sections from
+        chest to rump, and the thighs and calves. solid() rebuilds the hindquarters
+        from these in every pose, so they can tilt and bend but never change size."""
+        me = mesh.data
+        co = np.empty(len(me.vertices) * 3, np.float32)
+        me.vertices.foreach_get("co", co)
+        to = np.array(Matrix.Scale(K, 4) @ to_arm)
+        co = co.reshape(-1, 3) @ to[:3, :3].T + to[:3, 3]
+        me.calc_loop_triangles()
+        tri = np.empty(len(me.loop_triangles) * 3, np.int32)
+        mat = np.empty(len(me.loop_triangles), np.int32)
+        me.loop_triangles.foreach_get("vertices", tri)
+        me.loop_triangles.foreach_get("material_index", mat)
+        skin = BVHTree.FromPolygons(co.tolist(), tri.reshape(-1, 3)[mat == 0].tolist())
+
+        def rings(back, mids, floors):
+            """Cross-sections every 0.2 from the tail to the chest: (forward, points of the ring)."""
+            out = []
+            for f in np.arange(-3.2, 1.61, 0.2):
+                f = max(f, back)
+                mid = Vector((0, -f, float(np.interp(f, *mids))))
+                floor = float(np.interp(f, *floors))
+                ring = []
+                for a in np.linspace(0, 2 * math.pi, 48, endpoint=False):
+                    d = Vector((math.sin(a), 0, math.cos(a)))
+                    hit = skin.ray_cast(mid, d)[3] or 0.3
+                    if d.z < 0:
+                        hit = min(hit, (mid.z - floor) / -d.z)
+                    ring.append(mid + d * min(hit, 1.6))
+                ring = np.array(ring)
+                out.append((f, (ring + np.roll(ring, 1, 0) + np.roll(ring, -1, 0)) / 3))
+            return out
+
+        # Upright, the rump tapers into the tail. On its side it is rounder below the tail.
+        self.trunk = rings(-3.2, ((-3.2, -2.8, -2.5, -1.2, 0, 1.6), (4.55, 4.45, 4.2, 4.1, 4.3, 4.35)),
+                           ((-3.2, -2.9, -2.5, -1.6, -0.6, 0), (4.35, 4.15, 3.55, 3.5, 3.35, 3.3)))
+        self.round = rings(-3.0, ((-3.0, -2.4, -1.2, 0, 1.6), (4.3, 4.15, 4.1, 4.3, 4.35)),
+                           ((-3.0, -1.6, -0.6, 0), (3.5, 3.5, 3.35, 3.3)))
+        # share: how much of each point of the skin belongs to the rebuilt hindquarters, 0 to 1.
+        # gone: where its own shape is not used at all any more, the hips and thighs.
+        names = {g.index: g.name for g in mesh.vertex_groups}
+        head = lambda n: np.array(self.rest[n].translation * K)
+        ramp = lambda v, a, b: max(0.0, min(1.0, (v - a) / (b - a)))
+        ease = lambda q: q * q * (3 - 2 * q)
+        tail0, tail1 = head("T00"), head("T03")
+        self.gone, self.share = np.zeros(len(co)), np.zeros(len(co))
+        hide = mesh.vertex_groups.new(name="HIND")
+        for v in me.vertices:
+            i, c = v.index, co[v.index]
+            f = -c[1]
+            share = ramp(f, 0.9, 0.2)
+            tail = sum(g.weight for g in v.groups if names[g.group][0] == "T" and names[g.group][1:].isdigit())
+            if tail > 0.02:
+                along = (c - tail0) @ (tail1 - tail0) / ((tail1 - tail0) @ (tail1 - tail0))
+                share = min(share, ramp(along, 0.95, 0.4))
+            side = ".L" if c[0] > 0 else ".R"
+            knee, hock = head("DEF-shin" + side), head("DEF-foot" + side)
+            down = (c - knee) @ (hock - knee) / ((hock - knee) @ (hock - knee))
+            if f < 1 and c[2] < 3:
+                share = min(share, ramp(down, 0.9, 0.5))
+            self.share[i] = ease(share)
+            self.gone[i] = ease(ramp(f, 0.1, -0.5) * ramp(down, 0.5, 0.25) * (1 - ramp(tail, 0.3, 0.9))) if share >= 1 else 0
+            if share >= 1:
+                hide.add([i], 1, 'REPLACE')
+        self.cut = mesh.modifiers.new("cut", 'MASK')
+        self.cut.vertex_group, self.cut.invert_vertex_group = "HIND", True
+        self.cut.show_render = self.cut.show_viewport = False
+
+    def solid(self, mats):
+        """Points and triangles of the hindquarters: a trunk of fixed rings along the
+        spine, with a thigh and a calf of fixed size on each side."""
+        V, F, n = [], [], 0
+
+        def add(v, t):
+            nonlocal n
+            V.append(v)
+            F.append(t + n)
+            n += len(v)
+
+        names = ["T00", "DEF-spine", "DEF-spine.001", "DEF-spine.002", "DEF-spine.003"]
+        at = [-3.1, -2.4, -1.0, 0.3, 1.9]            # the last rings follow the tail, so its root has no step
+        go = []
+        for b in names:
+            m = np.array(Matrix.Scale(K, 4) @ mats[b] @ self.rest[b].inverted() @ Matrix.Scale(1 / K, 4))
+            go.append((m[:3, :3], m[:3, 3]))
+        rings = []
+        side = mats.get("side", 0)                       # 1 when the hips lie on their side
+        for (f, ring), (g, soft) in zip(self.trunk, self.round):
+            f, ring = f + (g - f) * side, ring + (soft - ring) * side
+            w = [float(np.interp(f, at, np.eye(5)[i])) for i in range(5)]
+            w[0], w[1] = w[0] * (1 - side), w[1] + w[0] * side
+            if mats.get("breath"):                 # asleep: the flanks rise and fall a little
+                mid = ring.mean(0)
+                ring = mid + (ring - mid) * (1 + mats["breath"] * math.exp(-((f + 0.4) / 1.4) ** 2))
+            rings.append(sum(q * (ring @ a.T + b) for q, (a, b) in zip(w, go) if q))
+        m, k = len(rings), len(rings[0])
+        first, last = rings[0].mean(0), rings[-1].mean(0)
+        away = rings[0].mean(0) - rings[3].mean(0)
+        away = away / np.linalg.norm(away)
+        cap = [first + (rings[0] - first) * s + away * d for s, d in ((0.42, 0.10 + 0.24 * side), (0.78, 0.07 + 0.13 * side))]
+        rings = cap + rings
+        m = len(rings)
+        v = np.vstack(rings + [(rings[0].mean(0) + away * (0.01 + 0.03 * side))[None], last[None]])
+        i, j = np.meshgrid(np.arange(m - 1), np.arange(k), indexing="ij")
+        a, b = (i * k + j).ravel(), (i * k + (j + 1) % k).ravel()
+        t = [np.stack([a, a + k, b + k], 1), np.stack([a, b + k, b], 1)]
+        j = np.arange(k)
+        t += [np.stack([np.full(k, m * k), j, (j + 1) % k], 1),
+              np.stack([np.full(k, m * k + 1), (m - 1) * k + (j + 1) % k, (m - 1) * k + j], 1)]
+        add(v, np.vstack(t))
+
+        def rod(a, b, r0, r1, wide, up, down, side=Vector((1, 0, 0))):
+            """An egg along a to b, reaching past the ends by up and down; wide is its thickness along side."""
+            v, t = ball()
+            d = (b - a).normalized()
+            a, b = a - d * up, b + d * down
+            size = r0 + (r1 - r0) * (v[:, 1] * 0.5 + 0.5)
+            v = np.stack([v[:, 0] * size * wide, v[:, 1] * (b - a).length / 2, v[:, 2] * size], 1)
+            x = (side - d * side.dot(d)).normalized()
+            turn = np.array(Matrix((x, d, x.cross(d))).transposed())
+            add(v @ turn.T + np.array((a + b) / 2), t)
+
+        # The root of the tail grows out of the rump.
+        rod(mats["DEF-spine"].translation * K, mats["T02"].translation * K, 0.34 + 0.08 * side, 0.16, 1.0, 0.3 - 0.1 * side, 0.05)
+        pelvis = Matrix.Scale(K, 4) @ mats["DEF-spine"] @ self.rest["DEF-spine"].inverted() @ Matrix.Scale(1 / K, 4)
+        for end, x in ((".L", 0.42), (".R", -0.42)):
+            hip, knee, hock = (mats["DEF-%s%s" % (b, end)].translation * K for b in ("thigh", "shin", "foot"))
+            # Thigh: an egg from just under the hip to the knee. Calf: tapers toward the ankle.
+            out = (mats["DEF-thigh" + end] @ self.rest["DEF-thigh" + end].inverted()).to_3x3() @ Vector((1, 0, 0))
+            # In a deep fold it slides toward the belly, so that it never shows above the line of the back.
+            root, ahead = (mats[b].translation * K for b in ("DEF-spine", "DEF-spine.002"))
+            down = (pelvis.to_3x3() @ Vector((0, 0, -1))).normalized()
+            ahead = (ahead - root).normalized()
+            down = (down - ahead * down.dot(ahead)).normalized()
+
+            def under(at, least):
+                gap = least - (at - root).dot(down)
+                return at + down * 0.15 * math.log1p(math.exp(gap / 0.15))
+
+            rod(under(hip, 0.1), under(knee, 0.5), 0.52, 0.74, 0.56, -0.20, 0.40, out)
+            rod(knee, knee.lerp(hock, 0.6), 0.52, 0.32, 0.70, 0.30, 0.1, out)
+            # The muscle from the seat bone to the calf: the back of the thigh, and what a sitting cat sits on.
+            rod(pelvis @ Vector((x, 2.15, 4.0)), knee.lerp(hock, 0.4), 0.50, 0.42, 0.75, 0.15, 0.12, out)
+            # The muscle behind the knee, which ties the calf to the thigh.
+            rod(under(hip.lerp(knee, 0.5), 0.3), knee.lerp(hock, 0.35), 0.55, 0.42, 0.62, 0.15, 0.15, out)
+        return np.vstack(V), np.vstack(F)
 
     def single_skin(self, me):
         """The file holds the body twice, one skin on top of the other, plus a
@@ -290,7 +431,23 @@ class Sleek(cat_rig.Cat):
         b.inputs["Base Color"].default_value = (0.75, 0.22, 0.25, 1)
         b.inputs["Roughness"].default_value = 0.35
         self.tongue.data.materials.append(pink)
-        self.seat.data.materials.append(coat)
+        # The rebuilt hindquarters wear the same coat, and fade into the cat's own skin.
+        fade = coat.copy()
+        nt = fade.node_tree
+        show, both = nt.nodes.new("ShaderNodeAttribute"), nt.nodes.new("ShaderNodeMixShader")
+        show.attribute_name = "show"
+        # Where it is half see-through it must not shade the skin right under it.
+        ray, solid, less = nt.nodes.new("ShaderNodeLightPath"), nt.nodes.new("ShaderNodeMath"), nt.nodes.new("ShaderNodeMix")
+        solid.operation, solid.inputs[1].default_value = 'GREATER_THAN', 0.998
+        nt.links.new(show.outputs["Fac"], solid.inputs[0])
+        nt.links.new(ray.outputs["Is Shadow Ray"], less.inputs[0])
+        nt.links.new(show.outputs["Fac"], less.inputs[2])
+        nt.links.new(solid.outputs[0], less.inputs[3])
+        nt.links.new(less.outputs[0], both.inputs[0])
+        nt.links.new(nt.nodes.new("ShaderNodeBsdfTransparent").outputs[0], both.inputs[1])
+        nt.links.new(nt.nodes["Principled BSDF"].outputs[0], both.inputs[2])
+        nt.links.new(both.outputs[0], nt.nodes["Material Output"].inputs["Surface"])
+        self.seat.data.materials.append(fade)
         gone, nt2, b2 = new("inner disc, hidden")
         nt2.links.new(nt2.nodes.new("ShaderNodeBsdfTransparent").outputs[0], nt2.nodes["Material Output"].inputs["Surface"])
         for slot, m in zip(self.mesh.material_slots, (coat, eye, gone)):
@@ -388,7 +545,7 @@ class Sleek(cat_rig.Cat):
         out["tongue"] = m @ Matrix.Diagonal((0.13 / K, 0.30 / K, 0.045 / K, 1)) if lick > 0.05 else None
 
         out["shut"] = p.get("shut", 0)
-        out["seat"], out["trim"] = p.get("seat", 0), p.get("trim", 0)
+        out["seat"] = p.get("seat", 0)
 
         # Tail.
         a, pos = p["t0"], H + rp @ (self.fine[0] - H0)
@@ -399,7 +556,7 @@ class Sleek(cat_rig.Cat):
                 a += (p["t1"] + p.get("t2", 0) * (2 * q - 1)) / (TAIL_N - 1)
             side = p.get("ts", 0) * D * q**1.4
             d = Vector((math.sin(side), math.cos(a * D) * math.cos(side), math.sin(a * D) * math.cos(side)))
-            low = 0.24 - pos.z
+            low = (0.24 - pos.z) * (1 - 0.68 * p.get("glide", 0))     # glide: comes down to the shelf in a soft curve
             if p.get("floor", 1) and d.z * r.length < low:
                 d.z = max(-1, min(1, low / r.length))
                 flat = Vector((d.x, d.y, 0))
@@ -577,7 +734,10 @@ class Sleek(cat_rig.Cat):
         return out
 
     def solve_curl(self, p):
-        """Lying down, bent into a ring toward the viewer. curl runs 0 to 1."""
+        """Lying down, bent into a ring toward the viewer. curl runs 0 to 1.
+
+        roll tips the hips onto their side, in degrees: the belly and the hind legs
+        turn to the viewer and lie on the shelf, while the chest stays upright."""
         k = p["curl"]
         rump = CURL_BODY * (-3 - CURL_MID)
 
@@ -588,27 +748,52 @@ class Sleek(cat_rig.Cat):
             return k * D * (rump - CURL_TAIL * (1 - math.exp(-back / 1.3)) - 9.0 * back)
 
         flat = self.solve(p)
+        if p.get("roll", 0) > 0.01:
+            flat = self.roll(p, flat)
         paws = {}
         for leg, b in (("H", "DEF-thigh."), ("F", "DEF-upper_arm.")):
             for side in "LR":
                 j = flat[b + side].translation * K
                 paws[leg + side] = (heading(-j.y), 0, 0, max(j.z, 0.5))
         out = self.bend(flat, flat, heading, paws)
-        if p.get("puff", 0) > 0.02:
-            q, lumps = p["puff"], []
-            back = [(-flat[n].translation.y * K, flat[n].translation.z * K) for n in
-                    ("DEF-spine", "DEF-spine.001", "DEF-spine.002", "DEF-spine.003", "DEF-spine.004")]
-            for f, x, drop, long, tall, wide in LOAF:
-                w = q ** 3 if x else q           # the flanks fill out last, once the body is wide
-                to = lambda a, b: a + (b - a) * w
-                # Each starts hidden inside the body and swells into place as the cat settles.
-                f, x, drop = to(max(-1.9, 0.8 * f), f), to(0.35 * x, x), to(0.75, drop)
-                long, tall, wide = to(0.55, long), to(0.50, tall), to(0.42, wide)
-                g, breath = self.ground(heading, f, x), 1 + p.get("breath", 0)
-                h = float(np.interp(f, *zip(*back))) - drop
-                r = Matrix.Rotation(-heading(f), 3, 'Z')
-                lumps.append((Vector((g.x, g.y, h)), (wide * breath, long, tall * breath), r))
-            out["lumps"], out["puff"] = lumps, q
+        out["flat"], out["breath"] = True, p.get("breath", 0)
+        return out
+
+    def roll(self, p, flat):
+        """Tip the hips of a straight cat onto their side, less and less toward the chest."""
+        a = p["roll"] * D
+        # As they tip over, the hind legs have room to unfold: they no longer stand on the shelf.
+        room = (p["ph"] - 0.55 * math.sin(a)) / max(math.cos(a), 0.05) - p["ph"]
+        room = max(-0.5, min(p.get("legs", 1.0), room))
+        legs = self.solve(dict(p, ph=p["ph"] + room, lie=0))
+        out = dict(flat)
+
+        def tip(names, share, pivot, source=flat, drop=0.0):
+            r = Matrix.Rotation(a * share, 3, 'Y')
+            for n in names:
+                at = source[n].translation * K - Vector((0, 0, drop))
+                mid = Vector((0, at.y, pivot))
+                m = (r @ source[n].to_3x3()).to_4x4()
+                m.translation = (mid + r @ (at - mid)) / K
+                out[n] = m
+
+        out["side"] = min(1, p["roll"] / 60)
+        z = lambda n: flat[n].translation.z * K
+        for n, share in (("DEF-spine", 1), ("DEF-spine.001", 0.82), ("DEF-spine.002", 0.42)):
+            tip([n], share, z(n))
+        tip(["DEF-pelvis.L", "DEF-pelvis.R", "DEF-pelvis.C"], 1, z("DEF-spine"))
+        tip(["DEF-belly.C", "BELLY"], 0.42, z("DEF-spine.002"))
+        tip([n for n in self.order if n.startswith(("DEF-thigh", "DEF-shin", "DEF-foot", "DEF-r_"))],
+            1, z("DEF-spine"), legs, room)
+        # The upper leg does not float over the lower one: it sinks at the hip until it rests on it.
+        hip = out["DEF-thigh.R"].translation * K
+        apart = (hip - out["DEF-thigh.L"].translation * K).length
+        sink = Matrix.Rotation(-math.asin(min(0.7, p.get("rest", 0.8) * apart * math.sin(a) / (p["ph"] + room))), 3, 'Y')
+        for n in self.order:
+            if n.startswith(("DEF-thigh", "DEF-shin", "DEF-foot", "DEF-r_")) and ".R" in n:
+                m = (sink @ out[n].to_3x3()).to_4x4()
+                m.translation = (hip + sink @ (out[n].translation * K - hip)) / K
+                out[n] = m
         return out
 
     def apply(self, mats, yaw=15.0):
@@ -620,138 +805,109 @@ class Sleek(cat_rig.Cat):
             self.tongue.matrix_parent_inverse = Matrix()
             self.tongue.matrix_basis = t
         self.arm.rotation_euler = (0, 0, -yaw * D)
+        # A sitting cat turns to the room on its front paws, so these keep still.
+        if self.base is None:
+            self.base = self.arm.location.copy()
+        paw = Vector((0, -FRONT / K * self.arm.scale.y, 0))
+        shift = Matrix.Rotation(-15 * D, 3, 'Z') @ paw - Matrix.Rotation(-yaw * D, 3, 'Z') @ paw
+        self.arm.location = self.base + (shift if yaw != 15.0 else Vector((0, 0, 0)))
         bpy.context.view_layer.update()
-        self.floor.hide_render = "lumps" not in mats
+        self.floor.hide_render = not mats.get("flat")
         shut = mats.get("shut", 0)
         self.lid.outputs[0].default_value = 2 if shut < 0.02 else 1 - 2.1 * shut
         self.shell(mats)
 
-    def shell(self, mats):
-        """Give a sitting cat its round behind.
-
-        Folding the legs under leaves the skin pinched and hollow there. So put
-        smooth lumps where the rump and thighs are, melt them together with the
-        body, and show that blended skin over the hind half.
-        """
-        k, loaf = mats.get("seat", 0), mats.get("lumps")
-        if loaf:
-            k = mats["puff"]
-        self.seat.hide_render = k < 0.02
-        if k < 0.02:
-            return
+    def haunches(self, mats):
+        """Show the hindquarters made by solid(), joined to the cat's own skin at the waist."""
+        self.seat.hide_render = False
         dg = bpy.context.evaluated_depsgraph_get()
         ob = self.mesh.evaluated_get(dg)
         me = ob.to_mesh()
         me.calc_loop_triangles()
-        co = np.empty(len(me.vertices) * 3, np.float32)
-        me.vertices.foreach_get("co", co)
+        old = np.empty(len(me.vertices) * 3, np.float32)
+        me.vertices.foreach_get("co", old)
         to = np.array(Matrix.Scale(K, 4) @ self.arm.matrix_world.inverted() @ ob.matrix_world)
-        co = co.reshape(-1, 3) @ to[:3, :3].T + to[:3, 3]
-        n = len(me.loop_triangles)
-        tri, mat = np.empty(n * 3, np.int32), np.empty(n, np.int32)
+        old = old.reshape(-1, 3) @ to[:3, :3].T + to[:3, 3]
+        tri = np.empty(len(me.loop_triangles) * 3, np.int32)
         me.loop_triangles.foreach_get("vertices", tri)
-        me.loop_triangles.foreach_get("material_index", mat)
+        tri = tri.reshape(-1, 3)
         ob.to_mesh_clear()
-        V, F = [co], [tri.reshape(-1, 3)[mat == 0]]
-        hip = mats["DEF-spine"].translation * K
-        trim = mats.get("trim", 0)
-        for at, size, turn in loaf or ():
-            v, t = ball()
-            F.append(t + sum(len(q) for q in V))
-            V.append((v * size) @ np.array(turn).T + np.array(at))
-        to = lambda a, b: a + (b - a) * k
-        for x, f, h, long, tall, wide, lean in () if loaf else SEAT:
-            low = h - tall                                  # slimmer, but still resting on the shelf
-            long, tall, wide = long * (1 - trim), tall * (1 - 0.7 * trim), wide * (1 - 0.5 * trim)
-            f, h = f + trim * 0.5, low + tall
-            for side in ((1, -1) if x else (1,)):
-                if x:                       # from along the thigh bone to the folded haunch
-                    end = ".L" if side > 0 else ".R"
-                    top, knee = (mats["DEF-%s%s" % (n, end)].translation * K for n in ("thigh", "shin"))
-                    mid, bone = (top + knee) / 2, knee - top
-                    tilt = math.degrees(math.atan2(bone.z, -bone.y))
-                    tilt = tilt - 360 if tilt > 90 else tilt
-                    x0, f0, h0 = abs(mid.x), hip.y - mid.y, mid.z - hip.z
-                    l0, t0, w0 = REST_THIGH
-                else:
-                    x0, f0, h0, l0, t0, w0, tilt = REST_RUMP
-                at_h, at_t, at_f, at_l = to(h0, h), to(t0, tall), to(f0, f), to(l0, long)
-                if x:                               # the haunch grows below the hip first, too
-                    peak = lambda c, a, b, d: c + math.hypot(a * math.sin(d * D), b * math.cos(d * D))
-                    limit = peak(h0, l0, t0, tilt)
-                    limit += (peak(h, long, tall, lean) - limit) * k ** 3
-                    at_h -= max(0, peak(at_h, at_l, at_t, to(tilt, lean)) - limit)
-                else:
-                    # The rump fills the gap below the tail first. It only rises above
-                    # the hips at the very end, when the back stands steep in front of it.
-                    late = lambda a, b: a + (b - a) * k ** 4
-                    top, low = late(h0 + t0, h + tall), to(h0 - t0, h - tall)
-                    front, rear = to(f0 + l0, f + long), f0 - l0 + (f - long - f0 + l0) * k ** 2
-                    at_h, at_t, at_f, at_l = (top + low) / 2, (top - low) / 2, (front + rear) / 2, (front - rear) / 2
-                v, t = ball()
-                v = v * (to(w0, wide), at_l, at_t)
-                v = v @ np.array(rx(-to(tilt, lean) * D)).T
-                v = v + (to(x0, x) * side, hip.y - at_f, hip.z + at_h)
-                F.append(t + sum(len(q) for q in V))
-                V.append(v)
-        if not loaf:
-            def limb(a, b, radius, flat=1.0):
-                """A muscle from a to b, as a stretched ball."""
-                v, t = ball()
-                d = b - a
-                v = v * (radius * flat, d.length / 2 + 0.6 * radius, radius)
-                turn = np.array(rx(math.atan2(d.z, d.y)))
-                F.append(t + sum(len(q) for q in V))
-                V.append(v @ turn.T + np.array((a + b) / 2))
-            for end in (".L", ".R"):        # over the knee, so that it bends under one smooth skin
-                top, knee = (mats["DEF-%s%s" % (n, end)].translation * K for n in ("thigh", "shin"))
-                limb(top.lerp(knee, 0.45), knee, to(0.26, 0.50 * (1 - 0.4 * trim)), 0.8)
-            # The loin: keeps the back one line down to the rump while the cat is halfway down.
-            half = max(4 * k * (1 - k), min(1, 4 * trim))
-            a, b = hip, mats["DEF-spine.002"].translation * K
-            out_ = Vector((0, -(b - a).z, (b - a).y)).normalized() * -0.10 * half
-            limb(a + out_, a.lerp(b, 0.8) + out_, 0.45 + 0.20 * half)
-        self.lump.modifiers["soften"].iterations = 24 if loaf else 24 + int(40 * 4 * k * (1 - k) + 160 * trim)
-        rebuild(self.lump.data, np.vstack(V), np.vstack(F))
+        me = self.mesh.data
+        mat = np.empty(len(me.loop_triangles), np.int32)
+        me.loop_triangles.foreach_get("material_index", mat)
+        # Sink the replaced skin into the solid body, so that everything melts into one closed skin.
+        V, F = self.solid(mats)
+        mids = np.array(self.ring_mids(mats))
+        bones = [np.array([(mats["DEF-%s%s" % (b, e)].translation * K)[:] for b in ("thigh", "shin")]) for e in (".L", ".R")]
+        core = np.vstack([mids] + [a + (b - a) * np.linspace(0.1, 1, 8)[:, None] for a, b in bones])
+        axis = KDTree(len(core))
+        for i, c in enumerate(core):
+            axis.insert(c, i)
+        axis.balance()
+        sunk = old.copy()
+        for i in np.nonzero(self.gone > 0)[0]:
+            q = self.gone[i] * mats["seat"]
+            sunk[i] += (np.array(axis.find(old[i])[0]) - old[i]) * 0.75 * q
+        body = tri[mat == 0]
+        rebuild(self.lump.data, np.vstack([sunk, V]), np.vstack([body, F + len(sunk)]))
+        self.lump.modifiers["melt"].voxel_size = 0.06
+        self.lump.modifiers["soften"].iterations = 20
         self.lump.data.update()
-        dg = bpy.context.evaluated_depsgraph_get()
-        ob = self.lump.evaluated_get(dg)
+        ob = self.lump.evaluated_get(bpy.context.evaluated_depsgraph_get())
         me = ob.to_mesh()
         me.calc_loop_triangles()
-        n, m = len(me.vertices), len(me.loop_triangles)
-        co, no, tri = np.empty(n * 3, np.float32), np.empty(n * 3, np.float32), np.empty(m * 3, np.int32)
+        co, no = np.empty(len(me.vertices) * 3, np.float32), np.empty(len(me.vertices) * 3, np.float32)
+        new = np.empty(len(me.loop_triangles) * 3, np.int32)
         me.vertices.foreach_get("co", co)
         me.vertices.foreach_get("normal", no)
-        me.loop_triangles.foreach_get("vertices", tri)
+        me.loop_triangles.foreach_get("vertices", new)
         ob.to_mesh_clear()
-        co, no, tri = co.reshape(-1, 3), no.reshape(-1, 3), tri.reshape(-1, 3)
-        # Just proud of the old skin at the back, sinking under it toward the front, tail and paws.
-        fwd = -co[:, 1] + hip.y
-        step = lambda v, a, b: np.clip((v - a) / (b - a), 0, 1)
-        # It comes out from under the old skin early on, while the two still look alike.
-        show = min(1.0, k / 0.12)
-        out = step(fwd, 2.8, 1.9) * step(fwd, -1.9, -1.1) * show
-        base = step(co[:, 2], 0.0, 0.2) if not loaf else np.ones(n)     # where it rests on the shelf
-        if loaf:                       # everything but the head and the tail
-            m = mats["DEF-spine.006"]
-            head = np.array(m.translation * K + (m @ self.rest["DEF-spine.006"].inverted()).to_3x3() @ Vector((0, -0.6, 0)))
-            out = step(np.linalg.norm(co - head, axis=1), 1.15, 1.6) * show
-            for i in range(2, TAIL_N):
-                for w in (0, 0.5):
-                    m = mats["T%02d" % i]
-                    c = np.array(m.translation * K + m.to_3x3() @ Vector((0, 1, 0)) * w * (self.t0["T%02d" % i] - self.h0["T%02d" % i]).length)
-                    out = np.minimum(out, step(np.linalg.norm(co - c, axis=1), 0.30, 0.5))
-        co = co + no * (out * (0.16 * base - 0.10))[:, None]
-        # Toward its edge the new skin settles onto the old one, so no seam shows.
-        skin = BVHTree.FromPolygons(V[0].tolist(), F[0].tolist())
-        w = out * out * (3 - 2 * out)
-        for i in () if loaf else np.nonzero((out > 0) & (out < 1) & (base >= 1))[0]:
-            at, normal, _, _ = skin.find_nearest(Vector(co[i]))
-            under = np.array(at - normal * 0.05 * (1 - w[i]) ** 3)
-            co[i] = under + (co[i] - under) * w[i]
+        co, no, new = co.reshape(-1, 3), no.reshape(-1, 3), new.reshape(-1, 3)
+        # How solid each point is, from the nearest points it was made of.
+        own = np.nonzero(self.gone < 0.5)[0]
+        ring = np.repeat([0.0, 0.0] + [1 - np.interp(f, (0.2, 0.9), (0, 1)) for f, _ in self.trunk], 48)
+        ring[:96] = 1
+        value = np.concatenate([self.share[own], ring * ring * (3 - 2 * ring), np.ones(len(V) - len(ring))])
+        made = KDTree(len(value))
+        for i, c in enumerate(np.vstack([old[own], V])):
+            made.insert(c, i)
+        made.balance()
+        skin = BVHTree.FromPolygons(old.tolist(), body.tolist())
+        w = np.zeros(len(co))
+        for i, c in enumerate(co):
+            found = made.find_n(c, 5)
+            k = [1 / (d + 0.02) for _, _, d in found]
+            w[i] = sum(value[j] * q for (_, j, _), q in zip(found, k)) / sum(k)
+        for i in np.nonzero((w > 0.002) & (w < 0.998))[0]:      # lie just over the cat's own skin where the two fade
+            at, normal, _, _ = skin.find_nearest(co[i])
+            co[i] = np.array(at + normal * 0.012) * (1 - w[i]) + (co[i] + no[i] * 0.03) * w[i]
+        full = w >= 0.998
+        co[full] += no[full] * 0.03
         co[:, 2] = np.maximum(co[:, 2], 0.04)
-        keep = (out > 0.01)[tri].any(1)
-        rebuild(self.seat.data, co, tri[keep])
+        me = self.seat.data
+        rebuild(me, co, new[(w > 0.002)[new].any(1)])
+        (me.attributes.get("show") or me.attributes.new("show", 'FLOAT', 'POINT')).data.foreach_set("value", w.astype(np.float32))
+        self.cut.show_render = self.cut.show_viewport = True
+
+    def ring_mids(self, mats):
+        names, at = ["DEF-spine", "DEF-spine.001", "DEF-spine.002", "DEF-spine.003"], [-2.2, -1.0, 0.3, 1.9]
+        out = []
+        for f, ring in self.trunk:
+            c, total = Vector(ring.mean(0) / K), Vector((0, 0, 0))
+            for i, b in enumerate(names):
+                q = float(np.interp(f, at, np.eye(4)[i]))
+                if q:
+                    total += (mats[b] @ self.rest[b].inverted() @ c) * q
+            out.append(total * K)
+        return out
+
+    def shell(self, mats):
+        """Sitting and lying cats wear the solid hindquarters; the others their own skin."""
+        self.cut.show_render = self.cut.show_viewport = False
+        self.seat.hide_render = True
+        if mats.get("seat"):
+            bpy.context.view_layer.update()
+            self.haunches(mats)
 
 
 def ball(rings=20, around=32):
@@ -805,10 +961,8 @@ def read_gait(path):
 STAND = dict(pf=-2.75, ph=4.45, pp=0, cf=3.0, ch=5.05, cp=0, arch=0.0,
              n1=52, hp=0, t0=-38, t1=110, t2=20,
              HL=(-3.1, 0, 0, 0), HR=(-3.7, 0, 0, 0), FL=(3.35, 0, 0, 0), FR=(3.75, 0, 0, 0))
-SIT = dict(STAND, pf=-1.55, ph=1.08, pp=50, cf=1.35, ch=5.0, cp=36, arch=0.1,
-           n1=74, hp=0, t0=-25, t1=0, t2=0,
-           HL=(-0.1, 0, 80, 0), HR=(-0.35, 0, 80, 0), bf=0.5, bh=-0.6, haunch=0.3, rump=0.3, seat=1,
-           FL=(1.9, 0, 0, 0), FR=(2.2, 0, 0, 0))
+SIT = dict(STAND, pf=-0.75, ph=0.98, pp=52, cf=2.75, ch=5.1, cp=30, arch=0.12,
+           n1=70, hp=0, t0=-20, t1=0, t2=0, HL=(1.0, 0, 82, 0), HR=(0.7, 0, 82, 0), seat=1)
 CROUCH = dict(STAND, pf=-2.4, ph=3.0, pp=-3, cf=2.9, ch=3.65, cp=2, arch=0.25,
               n1=30, hp=2, t0=-30, t1=35, t2=0,
               HL=(-1.8, 0, 42, 0), HR=(-2.3, 0, 42, 0), FL=(3.7, 0, 0, 0), FR=(4.1, 0, 0, 0))
@@ -827,13 +981,12 @@ LANDED = dict(STAND, pf=-2.4, ph=3.75, pp=-6, cf=2.75, ch=3.25, cp=-6, arch=0.25
 STRETCH = dict(STAND, pf=-2.7, ph=4.85, pp=-14, cf=2.9, ch=2.75, cp=-22, arch=-0.35,
                n1=40, hp=4, t0=48, t1=215, t2=60,
                HL=(-2.9, 0, 0, 0), HR=(-3.5, 0, 0, 0), FL=(5.6, 0, 62, 0), FR=(5.9, 0, 62, 0))
-LICK = dict(SIT, pf=-1.55, ph=1.08, pp=50, cf=1.55, ch=4.75, cp=22, arch=0.45,
-            n1=44, hp=-46, hr=0, t0=-25, t1=0, ts=70, FL=(2.0, 0, 0, 0), FR=(3.5, 3.1, 60, 25), tongue=1,
-            haunch=0.1, rump=0.15, trim=0.26)
-# Curled up asleep. curl bends the body into a ring; puff rounds it into a loaf.
-CURL = dict(STAND, pf=-2.0, ph=1.75, pp=4, cf=1.9, ch=1.7, cp=-8, arch=0.55, curl=1, puff=1, shut=1, lie=1,
-            n1=-14, hp=-22, hy=-30, hr=14, t0=-50, t1=0, t2=0, ts=0,
-            HL=(-0.9, 0, 85, 0), HR=(-1.0, 0, 85, 0), FL=(2.4, 0.22, 78, 0), FR=(2.7, 0.22, 78, 0))
+LICK = dict(SIT, cf=2.85, ch=4.85, cp=18, arch=0.35, n1=44, hp=-46, hr=0, ts=70,
+            FR=(4.85, 3.1, 60, 25), tongue=1)
+# Curled up asleep. curl bends the body into a ring.
+CURL = dict(STAND, pf=-2.0, ph=1.15, pp=4, cf=1.9, ch=1.7, cp=-8, arch=0.3, curl=1, seat=1, roll=80, legs=1.0, glide=1, shut=1, lie=1,
+            n1=-14, hp=-22, hy=-30, hr=14, t0=-20, t1=0, t2=0, ts=0,
+            HL=(-1.0, 0, 60, 0), HR=(-1.3, 0, 60, 0), FL=(2.4, 0.22, 78, 0), FR=(2.7, 0.22, 78, 0))
 SQUASH = 0.80                  # this cat's legs are shorter than the furry cat's
 
 
