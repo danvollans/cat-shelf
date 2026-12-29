@@ -186,7 +186,8 @@ class Frames:
         key = (clip, i, flip)
         if not flip:
             return self.raw[clip, i]
-        if key not in self.cache:
+        if key not in self.cache:               # quick to make, so only the latest one is kept
+            self.cache.clear()
             img, ax, ay = self.raw[clip, i]
             self.cache[key] = (pygame.transform.flip(img, True, False), img.get_width() - ax, ay)
         return self.cache[key]
@@ -194,6 +195,8 @@ class Frames:
 
 # ---- the cat's behaviour ----------------------------------------------------
 class Cat:
+    basket = None
+
     def __init__(self, shelves, size, frames, on_screen=lambda x, y: True, ball=None):
         """shelves: [((x,y),(x,y)), ...] left to right in wall units; size: body length;
         ball: (place, width) of the real ball of yarn, or None."""
@@ -206,8 +209,10 @@ class Cat:
             stride, n = meta[stride] * self.unit, frames.count[clip]
             self.gaits.append((clip, start, stride, 0.5 * frames.count[start] / n * stride))
         self.place_ball(ball)
-        self.shelf, self.u = 0, sum(self.usable(0)) / 2
-        self.x, self.y = self.on_shelf(0, self.u)
+        self.place_basket()
+        first = 1 if self.basket and self.basket[0] == 0 else 0
+        self.shelf, self.u = first, sum(self.usable(first)) / 2
+        self.x, self.y = self.on_shelf(first, self.u)
         self.right, self.tilt, self.frame = True, 0.0, ("sit", 0, False)
         self.sitting, self.previous, self.left = True, None, 0.0
         self.go_home = self.is_home = False
@@ -244,8 +249,29 @@ class Cat:
         if (at if self.ball_right else 1 - at) >= room:
             self.spot = at
 
+    def place_basket(self):
+        """Stand a basket on a random shelf that is long enough and free of yarn. It stays there."""
+        self.basket = None
+        meta, many = self.frames.meta, len(self.shelves)
+        need = (meta["basket_foot"] + meta["basket"]) * self.unit + 0.92 * PAWS * self.size
+        free = [i for i in range(many) if self.length(i) >= need and not (self.ball and self.ball[0] == i)]
+        if many < 2 or not free:
+            return
+        i = random.choice(free)
+        # At the end away from the other shelves, so that the cat seldom has to fly over it.
+        middle = lambda k: self.on_shelf(k, 0.5)[0]
+        right = middle(i) >= sum(middle(k) for k in range(many) if k != i) / (many - 1)
+        self.basket_right = right
+        self.basket_wide = meta["basket_wide"] * self.unit / self.length(i)
+        edge, reach = (meta[k] * self.unit / self.length(i) for k in ("basket_foot", "basket"))
+        # The shelf, the basket's place on it, and the spot the cat climbs in from.
+        self.basket = (i, 1 - edge, 1 - edge - reach) if right else (i, edge, edge + reach)
+
     def span(self, i):
-        """The part of a shelf that is free: all of it, or up to the ball."""
+        """The part of a shelf that is free: all of it, or up to the ball or the basket."""
+        if self.basket and self.basket[0] == i:
+            u, half = self.basket[1], self.basket_wide
+            return (0.0, max(0.0, u - half)) if self.basket_right else (min(1.0, u + half), 1.0)
         if self.ball and self.ball[0] == i:
             _, u, width = self.ball
             half = 0.5 * width / self.length(i)
@@ -293,6 +319,8 @@ class Cat:
     def plan(self, target, land=None):
         """Choose take-off and landing spots whose arc clears the shelves."""
         best = None
+        if self.basket and target == self.basket[0]:
+            land = self.basket[2]
         tlo, thi = self.usable(target) if land is None else (land, land)
         for u, strides in [(self.u, None)] + self.reachable():
             for j in range(7):
@@ -408,6 +436,38 @@ class Cat:
             self.tilt = 0.55 * clamp(climb, -0.9, 0.9) * smooth(part / 0.35) * smooth((1 - part) / 0.3)
         self.shelf, self.u, self.tilt = target, v, 0.0
         yield from self.play("land")
+        if self.basket and target == self.basket[0]:
+            yield from self.hide()
+
+    def hide(self):
+        """Creep into the basket, stay out of sight for 2 seconds, spring out and fight thin air."""
+        yield from self.face(self.basket_right)
+        yield from self.play("climb")
+        meta, out = self.frames.meta, 0
+        for e in reversed(meta["clips"]["climb"]):              # the climb already ends out of sight
+            if not e.get("empty"):
+                break
+            out += 1
+        yield from self.play("climb", [self.frames.count["climb"] - 1] * max(0, 2 * meta["fps"] - out))
+        self.right = not self.right                             # it comes out facing the other way
+        yield from self.play("spring")
+
+    def scratch(self):
+        """Turn to the wall, scratch it like a scratching post, and turn on round."""
+        yield from self.play("to_wall")
+        yield from self.play("scratch")
+        yield from self.play("from_wall")
+        self.right = not self.right
+
+    def tall(self, i, u):
+        """Is there room above this spot for a cat reaching up the wall?"""
+        x, y = self.on_shelf(i, u)
+        top = y - 1.35 * self.size
+        for (ax, ay), (bx, by) in self.shelves:
+            line = lerp(ay, by, clamp((x - ax) / max(bx - ax, 1e-6), 0, 1))
+            if ax - 0.25 * self.size <= x <= bx + 0.25 * self.size and top < line < y - 0.1 * self.size:
+                return False
+        return self.on_screen(x, top)
 
     def sit(self):
         if not self.sitting:
@@ -427,6 +487,8 @@ class Cat:
         for i, (_, _, _, blocked) in zip(others, plans):
             d = math.dist((self.x, self.y), self.on_shelf(i, 0.5)) / self.size
             weight = (0.25 if i == self.previous else 1.0) / (1 + d * d)
+            if self.basket and i == self.basket[0]:     # it has its own turn in every round
+                weight *= 0.3
             weights.append(weight * (0.02 if blocked else 1.0))
         goal, (u, strides, v, _) = random.choices(list(zip(others, plans)), weights)[0]
         yield from self.leap(goal, u, strides, v)
@@ -456,14 +518,30 @@ class Cat:
         yield from self.play("lick")
 
     def do_stretch(self):
-        yield from self.stand()
-        need = 0.75 * self.size / self.length(self.shelf)
-        lo, hi = self.span(self.shelf)
-        if max(hi - self.u, self.u - lo) < need:        # no room here: walk to where there is
+        for _ in range(6):
+            yield from self.stand()
+            need = 0.75 * self.size / self.length(self.shelf)
+            lo, hi = self.span(self.shelf)
+            if max(hi - self.u, self.u - lo) >= need:
+                break
             spots = [s for s in self.reachable() if max(hi - s[0], s[0] - lo) >= need]
-            if spots:
+            if spots:                                   # no room here: walk to where there is
                 yield from self.walk(*random.choice(spots))
+            elif len(self.shelves) > 1:                 # or try another shelf
+                yield from self.hop()
         yield from self.stretch()
+
+    def do_scratch(self):
+        yield from self.stand()
+        if not self.tall(self.shelf, self.u):           # needs headroom: go where there is some
+            i = random.choice([i for i in self.walls if i != self.shelf] or [self.shelf])
+            if i != self.shelf:
+                yield from self.visit(i, sum(self.usable(i)) / 2)
+        if self.tall(self.shelf, self.u):
+            yield from self.scratch()
+
+    def do_basket(self):
+        yield from self.visit(self.basket[0], self.basket[2])       # the jump there ends in the basket
 
     def do_jump(self):
         for _ in range(random.choice((1, 2, 2, 3))):
@@ -480,8 +558,12 @@ class Cat:
     def round(self, last):
         """All the actions this wall allows, shuffled."""
         todo = ["lick", "stretch", "nap"]
+        self.walls = [i for i in range(len(self.shelves)) if self.tall(i, sum(self.usable(i)) / 2)
+                      and not (self.basket and self.basket[0] == i)]
+        if self.walls:
+            todo += ["scratch"]
         if len(self.shelves) > 1:
-            todo += ["jump"] + (["yarn"] if self.spot is not None else [])
+            todo += ["jump"] + (["yarn"] if self.spot is not None else []) + (["basket"] if self.basket else [])
         while True:
             random.shuffle(todo)
             # No action twice in a row, and no second stretch right after a nap ends in one.
@@ -718,7 +800,8 @@ class App:
     }
     INK, HOT = (0, 70, 170), (220, 0, 90)
 
-    def __init__(self, screen, setup=False, config=CONFIG, layout=None, frames=None):
+    def __init__(self, screen, setup=False, config=CONFIG, layout=None, frames=None, project=False):
+        self.project = project              # draw the shelves too, for a wall without any
         self.screen, self.config, self.layout = screen, config, layout
         self.w, self.h = screen.get_size()
         self.data = json.loads(json.dumps(DEFAULTS))
@@ -753,6 +836,66 @@ class App:
                 small.set_at((x, y), tuple(int(c * k) for c in LIGHT))
         self.light = pygame.transform.smoothscale(small, (self.w, self.h)).convert()
 
+    def paint_shelves(self):
+        """The lit wall with wooden shelves on it, and the yarn: --shelves project."""
+        c, flat = self.cat, self.frames.folder == MODES["cartoon"]
+        near = pygame.Surface((self.w, self.h))             # all is drawn on white, then the light colours it
+        near.fill((255, 255, 255))
+        dim = pygame.Surface((self.w // 8, self.h // 8))
+        dim.fill((255, 255, 255))
+        boards = []
+        for i, (a, b) in enumerate(c.shelves):
+            t = self.layout.thick[i] if self.layout else 0
+            quad = [mat_apply(self.to_screen, x, y + dy) for dy, (x, y) in
+                    ((0, a), (0, b), (t or 0.06 * c.size, b), (t or 0.06 * c.size, a))]
+            if not self.layout and self.data["shelf_thickness"] > 0:        # set on the screen, not on the wall
+                t = self.data["shelf_thickness"] * self.h
+                quad[2:] = (quad[1][0], quad[1][1] + t), (quad[0][0], quad[0][1] + t)
+            boards.append(quad)
+            deep = quad[3][1] - quad[0][1]
+            pygame.draw.polygon(dim, (168, 162, 172), [(x / 8, (y + (0.6 if k < 2 else 1.1) * deep) / 8) for k, (x, y) in enumerate(quad)])
+        if not flat:                                        # a soft shadow on the wall under each board
+            small = pygame.transform.smoothscale(dim, (max(1, self.w // 24), max(1, self.h // 24)))
+            near.blit(pygame.transform.smoothscale(small, (self.w, self.h)), (0, 0))
+        for i, quad in enumerate(boards):
+            self.paint_board(near, quad, flat, random.Random(i))
+        if c.ball:
+            ring = self.ball_ring()
+            near.blit(*yarn_picture(ring))
+        back = self.light.copy()
+        back.blit(near, (0, 0), special_flags=pygame.BLEND_RGB_MULT)
+        return back
+
+    @staticmethod
+    def paint_board(near, quad, flat, dice):
+        """One board, seen from the front, in the four corners of quad."""
+        x0, y0 = int(min(x for x, _ in quad)) - 4, int(min(y for _, y in quad)) - 4
+        w, h = int(max(x for x, _ in quad)) + 5 - x0, int(max(y for _, y in quad)) + 5 - y0
+        big = pygame.Surface((w * 3, h * 3), pygame.SRCALPHA)               # three times as big, for smooth edges
+        at = lambda u, v: tuple(3 * (lerp(lerp(quad[0][k], quad[1][k], u), lerp(quad[3][k], quad[2][k], u), v) - o)
+                                for k, o in ((0, x0), (1, y0)))
+        area = lambda u0, u1, v0, v1: [at(u0, v0), at(u1, v0), at(u1, v1), at(u0, v1)]
+        big.fill((128, 78, 46, 0))
+        if flat:
+            pygame.draw.polygon(big, (148, 94, 54), area(0, 1, 0, 1))
+            pygame.draw.polygon(big, (112, 68, 38), area(0, 1, 0.62, 1))
+            pygame.draw.lines(big, (24, 20, 26), True, area(0, 1, 0, 1), 6)
+        else:
+            rows = max(6, int(math.dist(quad[0], quad[3]) * 1.5))
+            wave = [(dice.uniform(3, 9), dice.uniform(0, 6), dice.uniform(0.4, 1.4)) for _ in range(3)]
+            grain = [dice.uniform(-1, 1) for _ in range(rows + 8)]
+            for r in range(rows):
+                v = (r + 0.5) / rows
+                shade = 1.28 - 0.5 * v if v > 0.12 else 1.62               # light falls on the top edge
+                for s in range(60):
+                    u = (s + 0.5) / 60
+                    k = r + 3 + sum(math.sin(u * f + p) * g for f, p, g in wave) * 0.8
+                    j = int(clamp(k, 0, rows + 6))
+                    g = shade * (1 + 0.13 * lerp(grain[j], grain[j + 1], clamp(k - j, 0, 1)))
+                    pygame.draw.polygon(big, tuple(min(255, int(q * g)) for q in (128, 78, 46)),
+                                        area(s / 60, (s + 1.3) / 60 if s < 59 else 1, r / rows, min(1, (r + 1.3) / rows)))
+        near.blit(pygame.transform.smoothscale(big, (w, h)), (x0, y0))
+
     def loading(self, part):
         bar = pygame.Rect(self.w // 4, self.h // 2, int(self.w / 2 * part), 6)
         pygame.draw.rect(self.screen, (200, 200, 200), bar)
@@ -763,12 +906,15 @@ class App:
         self.mode, self.selected, self.dragging = mode, 0, False
         pygame.mouse.set_visible(mode != "play")
         self.build()
+        self.back = self.light
         if mode == "play" and self.cat:
             self.screen.fill((0, 0, 0))
             pygame.display.flip()
             self.frames.load(max(self.local(*c.on_shelf(i, 0.5))[0]
                                  for c in [self.cat] for i in range(len(c.shelves))), self.loading)
-        self.screen.blit(self.light, (0, 0))
+            if self.project:
+                self.back = self.paint_shelves()
+        self.screen.blit(self.back, (0, 0))
         pygame.display.flip()
         self.dirty = []
 
@@ -817,6 +963,7 @@ class App:
 
     # -- drawing --
     def draw_portal(self, gate):
+        """One still thing in its place: a portal, or the basket."""
         scale, _, _ = self.local(gate["x"], gate["y"])
         img, ax, ay = self.frames.get(gate["clip"], gate["i"], False)
         k = scale / self.frames.scale
@@ -885,20 +1032,26 @@ class App:
         return out
 
     def cover_fronts(self, box):
-        """Put plain light back on shelf fronts, so the cat passes behind them."""
+        """Put the shelf fronts back as they were, so the cat passes behind them."""
         for pts in self.fronts():
             xs, ys = [p[0] for p in pts], [p[1] for p in pts]
             top = max(pts[0][1], pts[1][1])
             r = pygame.Rect(min(xs), top + 1, max(xs) - min(xs), max(ys) - top).clip(box)
             if r.w > 0 and r.h > 0:
-                self.screen.blit(self.light, r, r)
+                self.screen.blit(self.back, r, r)
 
     def draw_play(self):
         for r in self.dirty:
-            self.screen.blit(self.light, r, r)
+            self.screen.blit(self.back, r, r)
         new = []
         if self.cat:
-            new = self.draw_goblin() if isinstance(self.cat, Goblin) else [self.draw_cat()]
+            if isinstance(self.cat, Goblin):
+                new = self.draw_goblin()
+            else:
+                if self.cat.basket:
+                    x, y = self.cat.on_shelf(*self.cat.basket[:2])
+                    new.append(self.draw_portal({"x": x, "y": y, "clip": "basket", "i": 0}))
+                new.append(self.draw_cat())
             for box in new:
                 self.cover_fronts(box)
         pygame.display.update(self.dirty + new)
@@ -1146,10 +1299,32 @@ class App:
                 due -= wait
 
 
+def yarn_picture(ring):
+    """A ball of yarn that fills the ring, and where it goes on the screen."""
+    (x0, y0), (x1, y1) = ring[0], ring[20]
+    r, x, y = math.dist((x0, y0), (x1, y1)) / 2, (x0 + x1) / 2, (y0 + y1) / 2
+    n, k = int(2 * r) + 5, 4
+    big = pygame.Surface((n * k, n * k), pygame.SRCALPHA)
+    big.fill((214, 70, 92, 0))
+    left, top = math.floor(x - n / 2), math.floor(y - n / 2)
+    mx, my, R = (x - left) * k, (y - top) * k, r * k
+    pygame.draw.circle(big, (214, 70, 92), (mx, my), R)
+    for q in range(-3, 4):
+        for lean in (0.9, -0.5):
+            dx, dy, off = math.cos(lean), math.sin(lean), q * R / 4
+            half = math.sqrt(R * R - off * off) * 0.96
+            cx, cy = mx - dy * off, my + dx * off
+            if (q > 0) == (lean > 0):
+                pygame.draw.line(big, (150, 36, 60), (cx - dx * half, cy - dy * half), (cx + dx * half, cy + dy * half), k)
+    return pygame.transform.smoothscale(big, (n, n)), (left, top)
+
+
 def mock_wall(app):
     """A pretend lilac wall with brown shelves, for previews."""
     wall = pygame.Surface((app.w, app.h))
     wall.fill((205, 188, 226))
+    if app.project:                             # the program draws the shelves and the yarn itself
+        return wall
     flat = app.layout.thick if app.layout else []
     for i, (a, b) in enumerate(app.cat.shelves):
         t = (flat[i] if flat and flat[i] else 0.045 * app.cat.size)
@@ -1158,18 +1333,7 @@ def mock_wall(app):
         pygame.draw.polygon(wall, (165, 149, 186), quad(t, 1.6 * t))
         pygame.draw.polygon(wall, (112, 74, 48), quad(0, t))
     if app.cat.ball:                            # a stand-in for the real ball
-        ring = app.ball_ring()
-        (x0, y0), (x1, y1) = ring[0], ring[20]
-        r, mid = math.dist((x0, y0), (x1, y1)) / 2, ((x0 + x1) / 2, (y0 + y1) / 2)
-        pygame.draw.circle(wall, (214, 70, 92), mid, r)
-        for k in range(-3, 4):
-            for lean in (0.9, -0.5):
-                dx, dy, off = math.cos(lean), math.sin(lean), k * r / 4
-                half = math.sqrt(r * r - off * off) * 0.96
-                c = (mid[0] - dy * off, mid[1] + dx * off)
-                if (k > 0) == (lean > 0):
-                    pygame.draw.aaline(wall, (150, 36, 60), (c[0] - dx * half, c[1] - dy * half),
-                                       (c[0] + dx * half, c[1] + dy * half))
+        wall.blit(*yarn_picture(app.ball_ring()))
     return wall
 
 
@@ -1207,6 +1371,8 @@ def main():
     ap = argparse.ArgumentParser(description="Projection-map a cat onto real shelves.")
     ap.add_argument("--setup", action="store_true", help="open setup mode first")
     ap.add_argument("--mode", choices=MODES, default="normal", help="who to show: the normal cat, a cartoon cat or a goblin (default: normal)")
+    ap.add_argument("--shelves", choices=("real", "project"), default="real",
+                    help="real: your wall has shelves; project: draw them too, where the setup has them (default: real)")
     ap.add_argument("--windowed", action="store_true", help="run in a 1280x720 window")
     ap.add_argument("--layout", help="file of measured shelf sizes")
     ap.add_argument("--video", help="save a video instead of playing")
@@ -1227,7 +1393,8 @@ def main():
         screen = pygame.display.set_mode((0, 0), pygame.FULLSCREEN)
     pygame.display.set_caption("Cat shelf")
     try:
-        app = App(screen, setup=args.setup, layout=layout, frames=Frames(MODES[args.mode]))
+        app = App(screen, setup=args.setup, layout=layout, frames=Frames(MODES[args.mode]),
+                  project=args.shelves == "project")
         if args.video:
             record(app, args.video, args.seconds, args.mock_wall)
         else:

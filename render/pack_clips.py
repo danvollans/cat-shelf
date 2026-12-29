@@ -44,9 +44,13 @@ for name, n in meta["clips"].items():
         a2 = a[..., 0] + soft * (1 - a[..., 0])
         a2[a2 < 0.012] = 0
         out = np.dstack([np.minimum(rgb, a2[..., None] * 255), a2 * 255]).round().astype(np.uint8)
+        file = f"{name}_{i:03d}.png"
+        if not out[..., 3].any():                           # out of sight in the basket
+            cv2.imwrite(str(dst / file), np.zeros((1, 1, 4), np.uint8))
+            clips[name].append({"file": file, "x": 0, "y": 0, "empty": True})
+            continue
         ys, xs = np.nonzero(out[..., 3])
         x0, x1, y0, y1 = xs.min(), xs.max() + 1, ys.min(), ys.max() + 1
-        file = f"{name}_{i:03d}.png"
         cv2.imwrite(str(dst / file), out[y0:y1, x0:x1])
         clips[name].append({"file": file, "x": round(ax - float(x0), 2),
                             "y": round(meta["anchor"][1] - float(y0), 2)})

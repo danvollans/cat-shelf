@@ -12,6 +12,7 @@ import bmesh
 import numpy as np
 from mathutils import Matrix, Vector
 
+import basket
 
 D = math.pi / 180
 GROUND = -2.76                 # height of the shelf's surface in the scene
@@ -77,6 +78,9 @@ def studio(self, res, samples, scale):
     r.image_settings.file_format, r.image_settings.color_mode = 'PNG', 'RGBA'
     s.view_settings.view_transform = 'Standard'
     s.view_settings.look = 'None'
+
+
+BASKET = 6.5                   # how far ahead the middle of the basket stands
 
 
 class Cat:
@@ -337,19 +341,69 @@ class Cat:
         self.arm.location = (0, Y0, GROUND)
         self.lights = [(o, o.location.copy(), o.data.energy) for o in self.scene.objects if o.name.startswith("area")]
 
+        # The basket. In the cat's own pictures it is only a hole: the player draws the basket itself.
+        self.basket = basket.build()
+        self.paint_basket()
+        bpy.ops.mesh.primitive_cube_add(size=1)
+        self.pit = bpy.context.object                       # hides all below the rim while the cat is inside
+        self.pit.scale = (0.2, 40, 30)
+        for o in (*self.basket, self.pit):
+            o.hide_render = True
+
         # Hides whatever a lying cat's folded elbows would push through the shelf.
         bpy.ops.mesh.primitive_plane_add(size=60, location=(0, 0, GROUND - 0.02))
         self.floor = f = bpy.context.object
         f.is_holdout, f.hide_render = True, True
         f.visible_shadow = f.visible_diffuse = f.visible_glossy = False
 
-    def mirror_light(self, t):
+    def paint_basket(self):
+        for ob, colour, rough in zip(self.basket, ((0.36, 0.19, 0.075), (0.27, 0.13, 0.05), (0.05, 0.025, 0.012)), (0.6, 0.6, 1)):
+            m = bpy.data.materials.new(ob.name)
+            m.use_nodes = True
+            t = m.node_tree
+            b = t.nodes["Principled BSDF"]
+            b.inputs["Roughness"].default_value = rough
+            b.inputs["Specular IOR Level"].default_value = 0.25
+            no, ramp, co = t.nodes.new("ShaderNodeTexNoise"), t.nodes.new("ShaderNodeMix"), t.nodes.new("ShaderNodeTexCoord")
+            no.inputs["Scale"].default_value, no.inputs["Detail"].default_value = 3.5, 6
+            ramp.data_type = 'RGBA'
+            ramp.inputs[6].default_value = (*(v * 0.55 for v in colour), 1)
+            ramp.inputs[7].default_value = (*(v * 1.5 for v in colour), 1)
+            t.links.new(co.outputs["Object"], no.inputs["Vector"])
+            t.links.new(no.outputs["Fac"], ramp.inputs[0])
+            t.links.new(ramp.outputs[2], b.inputs["Base Color"])
+            ob.data.materials.append(m)
+
+    def show_basket(self, at, alone, inside):
+        """Put the basket ahead of the cat (at > 0), behind it, or nowhere (None). alone: a picture of just the basket."""
+        for o in (*self.basket, self.pit):
+            o.hide_render = at is None or (o is self.pit and not inside)
+            o.is_holdout = not alone
+        for o in self.body():
+            o.hide_render = alone
+        if at is None:
+            return
+        spot = self.base + Matrix.Rotation(-15 * D, 3, 'Z') @ Vector((0, -at, 0))
+        # Nearer or farther than the picture of the basket itself, but at the same place in the frame.
+        up = -spot.x * math.tan(3 * D)
+        for o in self.basket:
+            o.location = (spot.x, spot.y, GROUND + up)
+        near = self.scene.camera.matrix_world.to_quaternion() @ Vector((0, 0, 1))      # towards the camera
+        flat = Vector((near.x, near.y, 0)).normalized()
+        self.pit.rotation_euler = (0, 0, math.atan2(flat.y, flat.x))
+        self.pit.location = (Vector((spot.x, spot.y, GROUND + up + basket.TALL - 0.05)) + flat * basket.radius(basket.TALL)
+                             + near * 9 - Vector((0, 0, 15)))
+
+    def body(self):
+        return [self.mesh]
+
+    def mirror_light(self, t, dim=0.7):
         """Slide the lights over to their mirror image, 0 to 1. The player shows a cat
         facing left as a flipped picture, so a turn has to end in flipped light."""
         for o, at, power in self.lights:
             o.location = (at.x, at.y * (1 - 2 * t), at.z)
             # Halfway, the rim lights meet right behind the back: dim them there.
-            o.data.energy = power * (1 - 0.7 * math.sin(math.pi * t)) if at.x > 0 else power
+            o.data.energy = power * (1 - dim * math.sin(math.pi * t)) if at.x > 0 else power
 
     def render(self, path):
         self.scene.render.filepath = path
@@ -494,6 +548,14 @@ class Cat:
         for s in "LR":
             leg(HIND, hip, p["H" + s], -1, s.lower(), "H" + s)
             leg(FORE, sho, p["F" + s], 1, s.lower(), "F" + s)
+            if p.get("splay", 0):                  # raised front legs spread apart, from the shoulder
+                at = out[s.lower() + FORE[0]].translation.copy()
+                r = Matrix.Rotation(p["splay"] * D * (1 if at.x > 0 else -1), 3, 'Y')
+                for n in self.order:
+                    if self.part[n] == "F" + s:
+                        m = (r @ out[n].to_3x3()).to_4x4()
+                        m.translation = at + r @ (out[n].translation - at)
+                        out[n] = m
         return out
 
     def lay_tail(self, p, pos):
@@ -713,7 +775,11 @@ class Cat:
             self.base = self.arm.location.copy()
         paw = Vector((0, -FRONT / K * self.arm.scale.y, 0))
         shift = Matrix.Rotation(-15 * D, 3, 'Z') @ paw - Matrix.Rotation(-yaw * D, 3, 'Z') @ paw
-        self.arm.location = self.base + (shift if yaw != 15.0 else Vector((0, 0, 0)))
+        if "pivot" in mats:                        # turns about a point that far ahead
+            paw = Vector((0, -mats["pivot"], 0))
+            shift = Matrix.Rotation(-15 * D, 3, 'Z') @ paw - Matrix.Rotation(-yaw * D, 3, 'Z') @ paw
+        self.arm.location = self.base + (shift if yaw != 15.0 and not mats.get("spot") else Vector((0, 0, 0)))
+        self.show_basket(mats.get("basket"), mats.get("alone", False), mats.get("inside", False))
         bpy.context.view_layer.update()
         self.floor.hide_render = not mats.get("flat")
         shut = mats.get("shut", 0)
