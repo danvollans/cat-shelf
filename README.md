@@ -1,4 +1,14 @@
-# Cat shelf: a black cat projected onto real shelves
+# Cat shelf: a black cat projected onto real shelves (cartoon version)
+
+This is the `cartoon` branch: the same cat and moves, drawn as one flat black shape with
+plain green eyes and no light or shade. The realistic cat is on `main`. Switch between
+them on the Pi, then start the program again:
+
+    git -C ~/cat-shelf pull
+    git -C ~/cat-shelf switch cartoon
+    git -C ~/cat-shelf switch main
+
+Your own setup works for both.
 
 The Pi plays a sleek black cat that sits, washes a paw, stretches, naps, plays with yarn, walks, turns and jumps
 between your real shelves. A projector cannot project black, so the program
@@ -122,3 +132,9 @@ model file from TurboSquid:
 
     blender -b --disable-autoexec --python-exit-code 1 --python render/make_sleek_clips.py -- riggedcat.blend frames --gpu HIP
     python3 render/pack_clips.py frames cat_clips
+
+The cartoon pictures are made from those same frames, before packing:
+
+    blender -b --disable-autoexec --python-exit-code 1 --python render/eyes.py -- riggedcat.blend eyes.json
+    python3 render/flat_look.py frames flat eyes.json
+    python3 render/pack_clips.py flat cat_clips --no-shadow
