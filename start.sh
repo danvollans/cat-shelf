@@ -58,10 +58,10 @@ find_wayland() {                        # the Raspberry Pi's desktop, labwc; fai
 
 hide_pointer() {
     # The players hide the pointer themselves. Only labwc may keep drawing it, until the
-    # shortcut from the README (step 5) is pressed.
+    # shortcut from wiki/start-script.md is pressed.
     find_wayland || return 0
     if ! command -v wtype >/dev/null || ! grep -qs HideCursor "${XDG_CONFIG_HOME:-$HOME/.config}/labwc/rc.xml"; then
-        echo "If the mouse pointer shows, do the one-time step in the README under 'Hide the pointer'."
+        echo "If the mouse pointer shows, do the one-time step in wiki/start-script.md under 'Hide the pointer'."
         return 0
     fi
     WAYLAND_DISPLAY=$wayland wtype -M alt -M logo h -m alt -m logo 2>/dev/null || echo "Could not hide the mouse pointer." >&2

@@ -1,0 +1,48 @@
+---
+title: Cat shelf
+description: A cat, or a goblin, projected onto shelves on your wall
+published: true
+editor: markdown
+---
+
+A small projector and a Raspberry Pi make a black cat live on your shelves. It sits, washes a paw, stretches, naps, scratches the wall, hides in a basket and jumps from shelf to shelf. The shelves can be real, or the program can draw them too.
+
+![The black cat stretching on a shelf](images/black-cat.jpg)
+
+## Start here
+
+| If you want to | Read |
+| --- | --- |
+| Set it up for the first time | [Getting started](getting-started.md) |
+| Line the picture up with your shelves | [Setup on the wall](setup-on-the-wall.md) |
+| Use a tape measure for the best fit | [Measured shelves](measured-shelves.md) |
+| Copy a command that does what you want | [Usage examples](usage-examples.md) |
+| Look up an option | [All options](options.md) |
+| See what the cats and the goblin do | [Characters](characters.md) |
+| Run it over SSH or at power-on | [The start script](start-script.md) |
+| Run it on a small Pi, such as the Zero 2 W | [Looping videos](looping-videos.md) |
+| Let Claude make the video for you | [The Claude skill](claude-skill.md) |
+| Fix a problem | [Troubleshooting](troubleshooting.md) |
+
+For the curious: [making new pictures](making-new-pictures.md), [how this wiki is published](publishing-this-wiki.md) and [credits](credits.md).
+
+## The commands you need most
+
+```bash
+~/cat-shelf/start.sh                                   # start the black cat
+~/cat-shelf/start.sh --mode cartoon --shelves project  # cartoon cat, and draw the shelves
+~/cat-shelf/start.sh video ~/cat-loop.mp4              # play a finished video, for a small Pi
+~/cat-shelf/start.sh stop                              # stop whatever is playing
+git -C ~/cat-shelf pull                                # get the newest version
+```
+
+## What has been tried on real hardware
+
+| What | Tried on |
+| --- | --- |
+| Looping video with `start.sh video` | A real Pi Zero 2 W: the video settings it uses play correctly |
+| Hiding the mouse pointer | A real Pi Zero 2 W |
+| The live program | A real Pi Zero 2 W: it freezes and stutters, so use a looping video there |
+| The live program on a Raspberry Pi 4 | Not yet. It should have enough memory. |
+| Everything on an Orange Pi 3B | Not yet. `start.sh` was tested on a simulated desktop of that kind. |
+| Starting at power-on | Simulated only |
