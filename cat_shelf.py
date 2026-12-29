@@ -28,7 +28,7 @@ import pygame
 HERE = Path(__file__).resolve().parent
 CONFIG = HERE / "shelves.json"
 CLIPS = HERE / "cat_clips"
-MODES = {"normal": CLIPS, "cartoon": HERE / "cat_clips_cartoon"}      # which cat to show
+MODES = {"normal": CLIPS, "cartoon": HERE / "cat_clips_cartoon", "goblin": HERE / "goblin_clips"}      # who to show
 FPS = 48                      # twice the 24 frames a second of the cat clips
 PAWS = 0.52                   # room the paws need on each side, in body lengths
 DEFAULTS = {
@@ -512,6 +512,141 @@ class Cat:
         self.life.send(dt)
 
 
+# ---- the goblin's behaviour --------------------------------------------------
+class Goblin(Cat):
+    """Sits and juggles a knife, stabs the air, and leaves through a magic portal for another shelf."""
+    STAY = 0.36                 # how far past a portal he stops, in his own units
+    AHEAD = 0.66                # how far ahead of him he opens the next one
+
+    def __init__(self, shelves, size, frames, on_screen=None, ball=None):
+        self.shelves, self.size, self.frames = shelves, size, frames
+        self.unit = size / frames.meta["body"]
+        self.ball = None
+        self.portals = []       # each is a dict: x, y, clip, i, time left over
+        self.cut = None         # (x, side): he shows only on that side (-1 or 1) of a portal
+        self.tilt, self.left, self.seen = 0.0, 0.0, True
+        self.go_home = self.is_home = False
+        self.shelf, self.right = 0, True
+        _, self.x, out = self.spots(0, True)
+        self.ahead = out - self.x                   # where the next portal opens, seen from him
+        self.y = self.height(self.x)
+        self.frame = ("toss", 0, False)
+        self.life = self.live()
+        next(self.life)
+
+    def height(self, x):
+        (ax, ay), (bx, by) = self.shelves[self.shelf]
+        return lerp(ay, by, clamp((x - ax) / max(bx - ax, 1e-6), 0, 1))
+
+    def spots(self, shelf, right):
+        """Where he arrives, sits and leaves on a shelf. Short shelves bring the three closer together."""
+        (ax, _), (bx, _) = self.shelves[shelf]
+        span = (self.STAY + self.AHEAD) * self.unit
+        room = 0.24 * self.unit
+        k = clamp((bx - ax - 2 * room) / span, 0.86, 1)
+        start = (ax + bx - span * k) / 2
+        if bx - ax > span + 2 * room:               # a long shelf: anywhere on it
+            start = random.uniform(ax + room, bx - room - span)
+        row = [start, start + self.STAY * self.unit * k, start + span * k]
+        return row if right else [ax + bx - x for x in row]
+
+    # -- portals --
+    def open_portal(self, x):
+        gate = {"x": x, "y": self.height(x), "clip": "portal_open", "i": 0, "left": 0.0}
+        self.portals.append(gate)
+        return gate
+
+    def shut_portal(self, gate):
+        gate["clip"], gate["i"] = "portal_close", 0
+
+    def update(self, dt):
+        for gate in list(self.portals):
+            gate["left"] += dt * self.frames.meta["fps"]
+            while gate["left"] >= 1:
+                gate["left"] -= 1
+                gate["i"] += 1
+                if gate["i"] >= self.frames.count[gate["clip"]]:
+                    if gate["clip"] == "portal_close":
+                        self.portals.remove(gate)
+                        break
+                    gate["clip"], gate["i"] = "portal_swirl", 0
+        super().update(dt)
+
+    # -- what he does --
+    def step_on(self, units):
+        self.x += units * self.unit * (1 if self.right else -1)
+        self.y = self.height(self.x)
+
+    def wait(self, seconds):
+        self.left += seconds
+        while self.left > 1e-6:
+            self.left -= yield
+
+    def stroll(self, clip, moves):
+        moves = iter(moves)
+        yield from self.play(clip, move=lambda: self.step_on(next(moves)))
+
+    def leave(self, x):
+        """Open a portal ahead and walk into it."""
+        gate = None
+        cast = self.frames.count["cast"]
+        yield from self.play("cast", range(cast - 14))
+        gate = self.open_portal(x)
+        yield from self.play("cast", range(cast - 14, cast))
+        yield from self.play("hold", range(22))
+        ahead = 1 if self.right else -1
+        self.cut = x, -ahead
+        yield from self.stroll("go", self.frames.meta["go"])
+        pace, i = self.frames.meta["stride"] / self.frames.count["walk"], 0
+        while (self.x - x) * ahead < 0.34 * self.unit:
+            yield from self.play("walk", [i % self.frames.count["walk"]], move=lambda: self.step_on(pace))
+            i += 1
+        self.seen = False
+        self.shut_portal(gate)
+
+    def arrive(self, shelf, right, spots):
+        """Walk out of a new portal and stop beside it."""
+        self.shelf, self.right = shelf, right
+        gate = self.open_portal(spots[0])
+        yield from self.wait(1.15)
+        ahead = 1 if right else -1
+        self.cut = spots[0], ahead
+        meta, loops = self.frames.meta, 2
+        self.x = spots[1] - ahead * (loops * meta["stride"] + sum(meta["stop"])) * self.unit
+        self.y = self.height(self.x)
+        self.seen = True
+        pace = meta["stride"] / self.frames.count["walk"]
+        for _ in range(loops):
+            yield from self.stroll("walk", [pace] * self.frames.count["walk"])
+        yield from self.stroll("stop", meta["stop"])
+        self.cut = None
+        self.shut_portal(gate)
+
+    def live(self):
+        yield
+        home = (0, True, None, self.x)
+        while True:
+            for _ in range(random.randint(1, 2)):
+                yield from self.play("toss")
+            yield from self.play("stand_up")
+            yield from self.play("stab")
+            others = [i for i in range(len(self.shelves)) if i != self.shelf] or [self.shelf]
+            going = self.go_home
+            shelf, right = (0, True) if going else (random.choice(others), random.random() < 0.5)
+            spots = self.spots(shelf, right)
+            if going:                                   # a video ends as it began, so it can loop
+                shift = home[3] - spots[1]
+                spots = [x + shift for x in spots]
+            yield from self.leave(self.x + self.ahead)
+            self.ahead = spots[2] - spots[1]
+            yield from self.wait(0.5)
+            yield from self.arrive(shelf, right, spots)
+            yield from self.play("stand_up", range(self.frames.count["stand_up"])[::-1])
+            if going:
+                self.is_home = True
+                yield from self.play("toss", [0])
+
+
 # ---- app ------------------------------------------------------------------
 class App:
     HELP = {
@@ -604,7 +739,11 @@ class App:
             if self.data["ball"]:
                 ball = mat_apply(back, *px(self.data["ball"]["pos"])), self.data["ball"]["size"] * size
         seen = lambda x, y: mat_apply(self.to_screen, x, y)[1] > 0
-        self.cat = Cat(shelves, size, self.frames, seen, ball) if shelves else None
+        if self.frames.meta.get("kind") == "goblin":
+            ball = None                                     # he brings a knife, not a ball of yarn
+            self.cat = Goblin(shelves, size, self.frames) if shelves else None
+        else:
+            self.cat = Cat(shelves, size, self.frames, seen, ball) if shelves else None
         if ball and not self.layout and self.cat:           # the handle sticks to its shelf
             x, y = mat_apply(self.to_screen, *self.cat.on_shelf(*self.cat.ball[:2]))
             self.data["ball"]["pos"][:] = x / self.w, y / self.h
@@ -628,6 +767,30 @@ class App:
                           y - width / 2 * (1 + math.cos(a * math.pi / 20))) for a in range(40)]
 
     # -- drawing --
+    def draw_portal(self, gate):
+        scale, _, _ = self.local(gate["x"], gate["y"])
+        img, ax, ay = self.frames.get(gate["clip"], gate["i"], False)
+        k = scale / self.frames.scale
+        if abs(k - 1) > 0.015:
+            img = pygame.transform.smoothscale(img, (max(1, round(img.get_width() * k)), max(1, round(img.get_height() * k))))
+            ax, ay = ax * k, ay * k
+        px, py = mat_apply(self.to_screen, gate["x"], gate["y"])
+        box = pygame.Rect(round(px - ax), round(py - ay), *img.get_size())
+        self.screen.blit(img, box, special_flags=pygame.BLEND_PREMULTIPLIED)
+        return box.clip(self.screen.get_rect())
+
+    def draw_goblin(self):
+        """The portals, and as much of the goblin as is on this side of one."""
+        c = self.cat
+        boxes = [self.draw_portal(gate) for gate in c.portals]
+        if c.seen:
+            if c.cut:
+                x = round(mat_apply(self.to_screen, c.cut[0], c.y)[0])
+                self.screen.set_clip((0, 0, x, self.h) if c.cut[1] < 0 else (x, 0, self.w - x, self.h))
+            boxes.append(self.draw_cat())
+            self.screen.set_clip(None)
+        return boxes
+
     def draw_cat(self):
         c = self.cat
         clip, i, flip = c.frame
@@ -686,8 +849,9 @@ class App:
             self.screen.blit(self.light, r, r)
         new = []
         if self.cat:
-            new = [self.draw_cat()]
-            self.cover_fronts(new[0])
+            new = self.draw_goblin() if isinstance(self.cat, Goblin) else [self.draw_cat()]
+            for box in new:
+                self.cover_fronts(box)
         pygame.display.update(self.dirty + new)
         self.dirty = new
 
@@ -993,7 +1157,7 @@ def record(app, path, seconds, mock):
 def main():
     ap = argparse.ArgumentParser(description="Projection-map a cat onto real shelves.")
     ap.add_argument("--setup", action="store_true", help="open setup mode first")
-    ap.add_argument("--mode", choices=MODES, default="normal", help="which cat to show (default: normal)")
+    ap.add_argument("--mode", choices=MODES, default="normal", help="who to show: the normal cat, a cartoon cat or a goblin (default: normal)")
     ap.add_argument("--windowed", action="store_true", help="run in a 1280x720 window")
     ap.add_argument("--layout", help="file of measured shelf sizes")
     ap.add_argument("--video", help="save a video instead of playing")
