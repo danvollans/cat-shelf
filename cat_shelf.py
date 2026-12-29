@@ -363,7 +363,7 @@ class Cat:
 
     def stretch(self):
         """Stretch, turning round if need be, where the shelf has room for it."""
-        need = 0.72 * self.size / self.length(self.shelf)
+        need = 0.75 * self.size / self.length(self.shelf)
         lo, hi = self.span(self.shelf)
         ahead, behind = (hi - self.u, self.u - lo) if self.right else (self.u - lo, hi - self.u)
         if max(ahead, behind) < need:
@@ -457,7 +457,7 @@ class Cat:
 
     def do_stretch(self):
         yield from self.stand()
-        need = 0.72 * self.size / self.length(self.shelf)
+        need = 0.75 * self.size / self.length(self.shelf)
         lo, hi = self.span(self.shelf)
         if max(hi - self.u, self.u - lo) < need:        # no room here: walk to where there is
             spots = [s for s in self.reachable() if max(hi - s[0], s[0] - lo) >= need]
