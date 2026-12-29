@@ -1,5 +1,7 @@
 # This wall's own setup: stays on each computer, so git pull never touches it
 shelves.json
+shelves-left.json
+shelves-right.json
 my_shelves.json
 
 # 3D models may not be passed on

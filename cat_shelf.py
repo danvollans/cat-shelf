@@ -43,6 +43,10 @@ DEFAULTS = {
     "shelf_thickness": 0.0,   # strip below each line that hides the cat
     "light": 1.0,             # brightness of the light on the wall
 }
+# With --half there is room for two shelves in one half of the picture, which has its own setup file.
+HALF = {"shelves": [[[0.07, 0.82], [0.50, 0.82]],
+                    [[0.50, 0.54], [0.93, 0.54]]],
+        "ball": {"pos": [0.88, 0.54], "size": 0.19}, "cat_size": 0.28}
 LIGHT = (255, 248, 250)       # near white, so the wall keeps its own colour
 
 
@@ -109,8 +113,11 @@ def is_convex(quad):
 class Layout:
     """Real shelf sizes. Wall coordinates are in the file's units, y down."""
 
-    def __init__(self, path):
+    def __init__(self, path, most=None):
+        """most: use only that many shelves, from the top of the file."""
         d = json.loads(Path(path).read_text())
+        self.left_out = max(0, len(d["shelves"]) - most) if most else 0
+        d["shelves"] = d["shelves"][:most]
         self.units = d.get("units", "inches")
         self.cat = float(d.get("cat_length") or (46 if self.units.startswith("c") else 18))
         self.shelves, self.thick = [], []
@@ -127,8 +134,8 @@ class Layout:
         if d.get("ball"):
             try:
                 i = int(d["ball"]["shelf"]) - 1
-                (x, y), _ = self.shelves[i] if i >= 0 else self.shelves[len(self.shelves)]
-                self.ball = (x + float(d["ball"]["from_left"]), y), float(d["ball"].get("size", 0.19 * self.cat))
+                (x, y), _ = self.shelves[min(i, len(self.shelves) - 1)] if 0 <= i < len(self.shelves) + self.left_out else self.shelves[len(self.shelves)]
+                self.ball = None if i >= len(self.shelves) else (x + float(d["ball"]["from_left"]), y), float(d["ball"].get("size", 0.19 * self.cat))
             except (KeyError, TypeError, ValueError, IndexError):
                 raise SystemExit("The ball needs the number of its shelf, and from_left and size as numbers.")
         order = sorted(range(len(self.shelves)), key=lambda i: self.shelves[i][0][1])
@@ -153,6 +160,8 @@ class Layout:
 
     def notes(self):
         out = []
+        if self.left_out:
+            out.append(f"--half has room for two shelves: using the first two in the file, not the other {self.left_out}.")
         for i, (a, b) in enumerate(self.shelves, 1):
             if b[0] - a[0] < 2 * PAWS * self.cat:
                 out.append(f"Shelf {i} is short for a {self.cat:g} {self.units} cat: its paws will overhang.")
@@ -800,15 +809,25 @@ class App:
     }
     INK, HOT = (0, 70, 170), (220, 0, 90)
 
-    def __init__(self, screen, setup=False, config=CONFIG, layout=None, frames=None, project=False):
+    def __init__(self, screen, setup=False, config=CONFIG, layout=None, frames=None, project=False,
+                 yarn=False, half=None):
         self.project = project              # draw the shelves too, for a wall without any
+        self.yarn, self.half = yarn, half
+        self.whole, self.left = screen, 0
+        if half:                            # all below happens in one half; the other stays black
+            w, h = screen.get_size()
+            self.left = w // 2 if half == "right" else 0
+            screen.fill((0, 0, 0))
+            screen = screen.subsurface((self.left, 0, w // 2, h))
         self.screen, self.config, self.layout = screen, config, layout
         self.w, self.h = screen.get_size()
-        self.data = json.loads(json.dumps(DEFAULTS))
+        self.data = json.loads(json.dumps({**DEFAULTS, **(HALF if half else {})}))
         if config.exists():
             self.data.update(json.loads(config.read_text()))
         else:
             setup = True
+        if half:
+            del self.data["shelves"][2:]
         if layout and not self.data["handles"]:
             self.data["handles"] = layout.first_guess(self.w, self.h)
             setup = True
@@ -899,7 +918,7 @@ class App:
     def loading(self, part):
         bar = pygame.Rect(self.w // 4, self.h // 2, int(self.w / 2 * part), 6)
         pygame.draw.rect(self.screen, (200, 200, 200), bar)
-        pygame.display.update(bar)
+        pygame.display.update(bar.move(self.left, 0))
         pygame.event.pump()
 
     def set_mode(self, mode):
@@ -923,7 +942,7 @@ class App:
         px = lambda p: (p[0] * self.w, p[1] * self.h)
         if self.layout:
             self.to_screen = quad_to_quad(self.layout.anchors(), [px(c) for c in self.data["handles"]])
-            shelves, size, ball = self.layout.shelves, self.layout.cat, self.layout.ball
+            shelves, size, ball = self.layout.shelves, self.layout.cat, self.layout.ball if self.yarn else None
         else:
             full = [(0, 0), (self.w, 0), (self.w, self.h), (0, self.h)]
             self.to_screen = quad_to_quad(full, [px(c) for c in self.data["corners"]])
@@ -931,7 +950,7 @@ class App:
             shelves = [tuple(sorted((mat_apply(back, *px(a)), mat_apply(back, *px(b)))))
                        for a, b in self.data["shelves"]]
             size, ball = self.data["cat_size"] * self.w, None
-            if self.data["ball"]:
+            if self.ball():
                 ball = mat_apply(back, *px(self.data["ball"]["pos"])), self.data["ball"]["size"] * size
         seen = lambda x, y: mat_apply(self.to_screen, x, y)[1] > 0
         if self.frames.meta.get("kind") == "goblin":
@@ -953,6 +972,10 @@ class App:
         per = self.cat.unit * self.frames.meta["units_per_px"]
         return (math.hypot(bx - ax, by - ay) / (2 * e) * per,
                 math.hypot(tx - cx, ty - cy) / (2 * e) * per, math.atan2(by - ay, bx - ax))
+
+    def ball(self):
+        """The settings of the yarn, if it takes part."""
+        return self.data["ball"] if self.yarn else None
 
     def ball_ring(self):
         """Outline of the ball of yarn on the screen."""
@@ -1054,7 +1077,7 @@ class App:
                 new.append(self.draw_cat())
             for box in new:
                 self.cover_fronts(box)
-        pygame.display.update(self.dirty + new)
+        pygame.display.update([r.move(self.left, 0) for r in self.dirty + new])
         self.dirty = new
 
     def draw_setup(self):
@@ -1107,10 +1130,32 @@ class App:
             pygame.draw.circle(scr, color, pos, 12, 3)
             pygame.draw.circle(scr, (0, 0, 0), pos, 2)
         if self.show_help:
-            for i, text in enumerate(self.HELP[self.mode]):
+            for i, text in enumerate(self.help_lines()):
                 img = self.font.render(text, True, (0, 0, 0), (235, 235, 235))
                 scr.blit(img, img.get_rect(midtop=(self.w // 2, 12 + i * self.font.get_linesize())))
         pygame.display.flip()
+
+    def help_lines(self):
+        """The help for this mode, in lines that fit the picture."""
+        out = []
+        for text in self.HELP[self.mode]:
+            if not self.yarn and "yarn" in text.lower():
+                continue
+            fits = lambda t: self.font.size(t)[0] <= self.w - 20
+            line = ""
+            for part in [text] if fits(text) else text.split("    "):
+                if fits(line + "    " + part):
+                    line += "    " * bool(line) + part
+                    continue
+                out += [line] * bool(line)
+                line = ""
+                for word in part.split(" "):
+                    if line and not fits(line + " " + word):
+                        out.append(line)
+                        line = ""
+                    line += " " * bool(line) + word
+            out.append(line)
+        return out
 
     # -- editing --
     def points(self):
@@ -1119,7 +1164,7 @@ class App:
         if self.mode == "measured":
             return self.data["handles"]
         ends = [end for shelf in self.data["shelves"] for end in shelf]
-        ball = [self.data["ball"]["pos"]] if ends and self.data["ball"] else []
+        ball = [self.data["ball"]["pos"]] if ends and self.ball() else []
         return ends + ball + [[(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] for a, b in self.data["shelves"]]
 
     def part(self, i=None):
@@ -1127,7 +1172,7 @@ class App:
         i, n = self.selected if i is None else i, len(self.data["shelves"])
         if i < 2 * n:
             return "end", i // 2
-        i -= 2 * n + (1 if self.data["ball"] else 0)
+        i -= 2 * n + (1 if self.ball() else 0)
         return ("ball", None) if i < 0 else ("whole", i)
 
     def select_whole(self, shelf):
@@ -1146,7 +1191,7 @@ class App:
         back = mat_inverse(self.to_screen)
         wall = lambda p: mat_apply(back, p[0] * self.w, p[1] * self.h)
         (x0, y0), (x1, y1) = wall(old), wall((x, y))
-        ball = self.data["ball"]
+        ball = self.ball()
         ball = ball["pos"] if ball and self.cat.ball and self.cat.ball[0] == i and not tilt else None
         for p in shelf + ([ball] if ball else []):
             if p is old:
@@ -1217,17 +1262,19 @@ class App:
                 self.data["corners"] = json.loads(json.dumps(DEFAULTS["corners"]))
                 self.build()
         elif k == pygame.K_a:
-            self.data["shelves"].append([[0.38, 0.5], [0.62, 0.5]])
-            self.select_whole(len(self.data["shelves"]) - 1)
-            self.build()
+            if not self.half or len(self.data["shelves"]) < 2:
+                self.data["shelves"].append([[0.38, 0.5], [0.62, 0.5]])
+                self.select_whole(len(self.data["shelves"]) - 1)
+                self.build()
         elif k == pygame.K_f and pts and self.part()[0] != "ball":
             self.level(self.part()[1])
         elif k == pygame.K_b or (k in (pygame.K_DELETE, pygame.K_BACKSPACE) and
                                  pts and self.part()[0] == "ball"):
-            self.data["ball"] = None if self.data["ball"] else json.loads(json.dumps(DEFAULTS["ball"]))
-            self.selected = 0
-            self.build()
-        elif k in (pygame.K_COMMA, pygame.K_PERIOD) and self.data["ball"]:
+            if self.yarn:
+                self.data["ball"] = None if self.data["ball"] else json.loads(json.dumps((HALF if self.half else DEFAULTS)["ball"]))
+                self.selected = 0
+                self.build()
+        elif k in (pygame.K_COMMA, pygame.K_PERIOD) and self.ball():
             grow = 1.05 if k == pygame.K_PERIOD else 1 / 1.05
             self.data["ball"]["size"] = clamp(self.data["ball"]["size"] * grow, 0.08, 0.4)
             self.build()
@@ -1270,11 +1317,11 @@ class App:
             return self.on_key(e)
         if self.mode != "play":
             if e.type == pygame.MOUSEBUTTONDOWN and e.button == 1 and self.points():
-                self.pick(*e.pos)
+                self.pick(e.pos[0] - self.left, e.pos[1])
             elif e.type == pygame.MOUSEBUTTONUP and e.button == 1:
                 self.dragging = False
             elif e.type == pygame.MOUSEMOTION and self.dragging:
-                self.move_point((e.pos[0] + self.grab[0]) / self.w, (e.pos[1] + self.grab[1]) / self.h,
+                self.move_point((e.pos[0] - self.left + self.grab[0]) / self.w, (e.pos[1] + self.grab[1]) / self.h,
                                 bool(pygame.key.get_mods() & pygame.KMOD_ALT))
         return True
 
@@ -1324,7 +1371,7 @@ def mock_wall(app):
     wall = pygame.Surface((app.w, app.h))
     wall.fill((205, 188, 226))
     if app.project:                             # the program draws the shelves and the yarn itself
-        return wall
+        return whole_wall(app, wall)
     flat = app.layout.thick if app.layout else []
     for i, (a, b) in enumerate(app.cat.shelves):
         t = (flat[i] if flat and flat[i] else 0.045 * app.cat.size)
@@ -1334,7 +1381,14 @@ def mock_wall(app):
         pygame.draw.polygon(wall, (112, 74, 48), quad(0, t))
     if app.cat.ball:                            # a stand-in for the real ball
         wall.blit(*yarn_picture(app.ball_ring()))
-    return wall
+    return whole_wall(app, wall)
+
+
+def whole_wall(app, wall):
+    """With --half, the other half of the picture falls beside the wall."""
+    out = pygame.Surface(app.whole.get_size())
+    out.blit(wall, (app.left, 0))
+    return out
 
 
 def record(app, path, seconds, mock):
@@ -1344,7 +1398,7 @@ def record(app, path, seconds, mock):
     """
     out = subprocess.Popen(
         ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24",
-         "-s", f"{app.w}x{app.h}", "-r", str(FPS), "-i", "-", "-c:v", "libx264", "-crf", "19",
+         "-s", "%dx%d" % app.whole.get_size(), "-r", str(FPS), "-i", "-", "-c:v", "libx264", "-crf", "19",
          "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(path)], stdin=subprocess.PIPE)
     app.set_mode("play")
     wall = mock_wall(app) if mock else None
@@ -1355,9 +1409,9 @@ def record(app, path, seconds, mock):
         app.cat.go_home = n >= seconds * FPS
         if app.cat.is_home:
             break
-        frame = app.screen
+        frame = app.whole
         if mock:                            # wall colour x (room light + projector light)
-            frame = app.screen.copy()
+            frame = app.whole.copy()
             frame.fill((215, 215, 215), special_flags=pygame.BLEND_RGB_MULT)
             frame.fill((30, 28, 32), special_flags=pygame.BLEND_RGB_ADD)
             frame.blit(wall, (0, 0), special_flags=pygame.BLEND_RGB_MULT)
@@ -1373,15 +1427,21 @@ def main():
     ap.add_argument("--mode", choices=MODES, default="normal", help="who to show: the normal cat, a cartoon cat or a goblin (default: normal)")
     ap.add_argument("--shelves", choices=("real", "project"), default="real",
                     help="real: your wall has shelves; project: draw them too, where the setup has them (default: real)")
+    ap.add_argument("--yarn", choices=("on", "off"), default="off",
+                    help="on: the cat also plays with a ball of yarn (default: off)")
+    ap.add_argument("--half", choices=("left", "right"),
+                    help="use only this half of the picture, for two shelves; each half has its own setup")
     ap.add_argument("--windowed", action="store_true", help="run in a 1280x720 window")
     ap.add_argument("--layout", help="file of measured shelf sizes")
     ap.add_argument("--video", help="save a video instead of playing")
     ap.add_argument("--seconds", type=float, default=60, help="shortest length of the video")
     ap.add_argument("--mock-wall", action="store_true", help="show a pretend wall in the video")
     args = ap.parse_args()
-    layout = Layout(args.layout) if args.layout else None
+    layout = Layout(args.layout, 2 if args.half else None) if args.layout else None
     for note in layout.notes() if layout else []:
         print("Note:", note)
+    if layout and args.yarn == "on" and args.mode != "goblin" and not layout.ball:
+        print("Note: no yarn, because", args.layout, "has no ball on a shelf in use.")
     pygame.display.init()                  # only what is needed: no sound setup
     pygame.font.init()
     pygame.key.set_repeat(300, 40)
@@ -1394,7 +1454,8 @@ def main():
     pygame.display.set_caption("Cat shelf")
     try:
         app = App(screen, setup=args.setup, layout=layout, frames=Frames(MODES[args.mode]),
-                  project=args.shelves == "project")
+                  project=args.shelves == "project", yarn=args.yarn == "on", half=args.half,
+                  config=HERE / f"shelves-{args.half}.json" if args.half else CONFIG)
         if args.video:
             record(app, args.video, args.seconds, args.mock_wall)
         else:
