@@ -52,10 +52,10 @@ python3 cat_shelf.py --layout my_shelves.json --video preview.mp4 --mock-wall
 ## Use it
 
 ```bash
-python3 ~/cat-shelf/cat_shelf.py --layout ~/cat-shelf/my_shelves.json
+python3 ~/cat-shelf/cat_shelf.py --layout ~/cat-shelf/my_shelves.json --setup
 ```
 
-Then drag the four circles into place, as in [Setup on the wall](setup-on-the-wall.md). Always start with the same `--layout` from then on.
+Then drag the four circles into place, as in [Setup on the wall](setup-on-the-wall.md). From then on, leave out `--setup`, but always use the same `--layout`.
 
 ## More examples
 

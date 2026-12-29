@@ -4,8 +4,8 @@
 A projector cannot project black, so this lights the wall softly and leaves the
 cat dark: the cat is where the light is not.
 
-    python3 cat_shelf.py                          play (opens setup the first time)
-    python3 cat_shelf.py --setup                  go straight to setup
+    python3 cat_shelf.py                          play (until you do setup, the shelves are in their default places)
+    python3 cat_shelf.py --setup                  line the picture up with your shelves
     python3 cat_shelf.py --layout my_shelves.json use measured shelf sizes
     python3 cat_shelf.py --windowed               try it in a window on a laptop
     python3 cat_shelf.py --layout my_shelves.json --video out.mp4 --mock-wall
@@ -29,6 +29,7 @@ HERE = Path(__file__).resolve().parent
 CONFIG = HERE / "shelves.json"
 CLIPS = HERE / "cat_clips"
 MODES = {"normal": CLIPS, "cartoon": HERE / "cat_clips_cartoon", "goblin": HERE / "goblin_clips"}      # who to show
+WHITE = {"normal": HERE / "cat_clips_white", "cartoon": HERE / "cat_clips_cartoon_white"}     # --look inverted
 FPS = 48                      # twice the 24 frames a second of the cat clips
 PAWS = 0.52                   # room the paws need on each side, in body lengths
 DEFAULTS = {
@@ -872,8 +873,9 @@ class App:
     INK, HOT = (0, 70, 170), (220, 0, 90)
 
     def __init__(self, screen, setup=False, config=CONFIG, layout=None, frames=None, project=False,
-                 yarn=False, side=None, percent=PERCENT):
+                 inverted=False, yarn=False, side=None, percent=PERCENT):
         self.project = project              # draw the shelves too, for a wall without any
+        self.inverted = inverted            # a black wall with white shelves and a white cat
         self.yarn, self.most = yarn, None
         self.whole, self.left, normal = screen, 0, DEFAULTS
         if side:                            # all below happens in one part; the rest stays black
@@ -889,13 +891,10 @@ class App:
         self.data = json.loads(self.normal)
         if config.exists():
             self.data.update(json.loads(config.read_text()))
-        else:
-            setup = True
         if self.most:
             del self.data["shelves"][self.most:]
         if layout and len(self.data["handles"] or []) != len(layout.anchors()):
             self.data["handles"] = layout.first_guess(self.w, self.h)
-            setup = True
         self.edit = "measured" if layout else "shelves"
         room = min(1, self.w / (0.45 * self.whole.get_width()))         # a narrow part gets smaller letters
         self.font = pygame.font.Font(None, max(18, int(self.h / 28 * room)))
@@ -908,6 +907,10 @@ class App:
 
     def save(self):
         self.config.write_text(json.dumps(self.data, indent=2))
+
+    def quit(self):
+        if self.mode != "play":             # playing changes nothing, and must not store the defaults as a setup
+            self.save()
 
     def make_light(self):
         """The lit wall: even light that fades out before the picture's edge."""
@@ -923,9 +926,9 @@ class App:
 
     def paint_shelves(self):
         """The lit wall with wooden shelves on it, and the yarn: --shelves project."""
-        c, flat = self.cat, self.frames.folder == MODES["cartoon"]
+        c, flat = self.cat, self.frames.folder in (MODES["cartoon"], WHITE["cartoon"])
         near = pygame.Surface((self.w, self.h))             # all is drawn on white, then the light colours it
-        near.fill((255, 255, 255))
+        near.fill((0, 0, 0) if self.inverted else (255, 255, 255))
         dim = pygame.Surface((self.w // 8, self.h // 8))
         dim.fill((255, 255, 255))
         boards = []
@@ -939,20 +942,22 @@ class App:
             boards.append(quad)
             deep = quad[3][1] - quad[0][1]
             pygame.draw.polygon(dim, (168, 162, 172), [(x / 8, (y + (0.6 if k < 2 else 1.1) * deep) / 8) for k, (x, y) in enumerate(quad)])
-        if not flat:                                        # a soft shadow on the wall under each board
+        if not flat and not self.inverted:                  # a soft shadow on the wall under each board
             small = pygame.transform.smoothscale(dim, (max(1, self.w // 24), max(1, self.h // 24)))
             near.blit(pygame.transform.smoothscale(small, (self.w, self.h)), (0, 0))
         for i, quad in enumerate(boards):
-            self.paint_board(near, quad, flat, random.Random(i))
+            self.paint_board(near, quad, flat, random.Random(i), self.inverted)
         if c.ball:
             ring = self.ball_ring()
             near.blit(*yarn_picture(ring))
+        if self.inverted:                                   # no light on the wall: things keep their full colours
+            return near.convert()
         back = self.light.copy()
         back.blit(near, (0, 0), special_flags=pygame.BLEND_RGB_MULT)
         return back
 
     @staticmethod
-    def paint_board(near, quad, flat, dice):
+    def paint_board(near, quad, flat, dice, white=False):
         """One board, seen from the front, in the four corners of quad."""
         x0, y0 = int(min(x for x, _ in quad)) - 4, int(min(y for _, y in quad)) - 4
         w, h = int(max(x for x, _ in quad)) + 5 - x0, int(max(y for _, y in quad)) + 5 - y0
@@ -960,10 +965,11 @@ class App:
         at = lambda u, v: tuple(3 * (lerp(lerp(quad[0][k], quad[1][k], u), lerp(quad[3][k], quad[2][k], u), v) - o)
                                 for k, o in ((0, x0), (1, y0)))
         area = lambda u0, u1, v0, v1: [at(u0, v0), at(u1, v0), at(u1, v1), at(u0, v1)]
-        big.fill((128, 78, 46, 0))
+        wood = (188, 189, 194) if white else (128, 78, 46)
+        big.fill((*wood, 0))
         if flat:
-            pygame.draw.polygon(big, (148, 94, 54), area(0, 1, 0, 1))
-            pygame.draw.polygon(big, (112, 68, 38), area(0, 1, 0.62, 1))
+            pygame.draw.polygon(big, (243, 244, 248) if white else (148, 94, 54), area(0, 1, 0, 1))
+            pygame.draw.polygon(big, (178, 186, 206) if white else (112, 68, 38), area(0, 1, 0.62, 1))
             pygame.draw.lines(big, (24, 20, 26), True, area(0, 1, 0, 1), 6)
         else:
             rows = max(6, int(math.dist(quad[0], quad[3]) * 1.5))
@@ -977,7 +983,7 @@ class App:
                     k = r + 3 + sum(math.sin(u * f + p) * g for f, p, g in wave) * 0.8
                     j = int(clamp(k, 0, rows + 6))
                     g = shade * (1 + 0.13 * lerp(grain[j], grain[j + 1], clamp(k - j, 0, 1)))
-                    pygame.draw.polygon(big, tuple(min(255, int(q * g)) for q in (128, 78, 46)),
+                    pygame.draw.polygon(big, tuple(min(255, int(q * g)) for q in wood),
                                         area(s / 60, (s + 1.3) / 60 if s < 59 else 1, r / rows, min(1, (r + 1.3) / rows)))
         near.blit(pygame.transform.smoothscale(big, (w, h)), (x0, y0))
 
@@ -992,6 +998,8 @@ class App:
         pygame.mouse.set_visible(mode != "play")
         self.build()
         self.back = self.light
+        if mode == "play" and self.inverted:                # setup keeps its light, to see the lines by
+            self.back = pygame.Surface((self.w, self.h)).convert()
         if mode == "play" and self.cat:
             self.screen.fill((0, 0, 0))
             pygame.display.flip()
@@ -1305,7 +1313,7 @@ class App:
     def on_key(self, e):
         k, step = e.key, 10 if e.mod & pygame.KMOD_SHIFT else 1
         if k == pygame.K_ESCAPE:
-            self.save()
+            self.quit()
             return False
         if self.mode == "play":
             if k in (pygame.K_SPACE, pygame.K_s):
@@ -1388,7 +1396,7 @@ class App:
 
     def on_event(self, e):
         if e.type == pygame.QUIT:
-            self.save()
+            self.quit()
             return False
         if e.type == pygame.KEYDOWN:
             return self.on_key(e)
@@ -1505,10 +1513,12 @@ def record(app, path, seconds, mock, fps=FPS):
 
 def main():
     ap = argparse.ArgumentParser(description="Projection-map a cat onto real shelves.")
-    ap.add_argument("--setup", action="store_true", help="open setup mode first")
+    ap.add_argument("--setup", action="store_true", help="line the picture up with your shelves first; needs a keyboard and mouse")
     ap.add_argument("--mode", choices=MODES, default="normal", help="who to show: the normal cat, a cartoon cat or a goblin (default: normal)")
     ap.add_argument("--shelves", choices=("real", "project"), default="real",
                     help="real: your wall has shelves; project: draw them too, where the setup has them (default: real)")
+    ap.add_argument("--look", choices=("normal", "inverted"), default="normal",
+                    help="inverted: for a dark room; a black wall with a white cat and white shelves (default: normal)")
     ap.add_argument("--yarn", choices=("on", "off"), default="off",
                     help="on: the cat also plays with a ball of yarn (default: off)")
     ap.add_argument("--partial", choices=("left", "right"),
@@ -1528,9 +1538,14 @@ def main():
     percent = PERCENT if args.percent is None else args.percent
     if not 20 <= percent <= 80:
         ap.error("--percent must be from 20 to 80")
+    folder = MODES[args.mode]
+    if args.look == "inverted":                             # the goblin keeps his own colours
+        folder = WHITE.get(args.mode, folder)
+        if not (folder / "clips.json").exists():
+            ap.error(f"the pictures in {folder.name} are missing; get them with: git -C {HERE} pull")
     config = part_config(args.partial, percent) if args.partial else CONFIG
-    if args.video and not config.exists():
-        print(f"Note: there is no {config.name} here, so the shelves are where setup starts them.")
+    if not config.exists() and not args.setup:
+        print(f"Note: there is no {config.name} yet, so the shelves are in their default places. Add --setup to move them.")
     layout = Layout(args.layout, (1 if percent <= 40 else 2) if args.partial else None) if args.layout else None
     for note in layout.notes() if layout else []:
         print("Note:", note)
@@ -1552,8 +1567,8 @@ def main():
         screen = pygame.display.set_mode((0, 0), pygame.FULLSCREEN)
     pygame.display.set_caption("Cat shelf")
     try:
-        app = App(screen, setup=args.setup, layout=layout, frames=Frames(MODES[args.mode]),
-                  project=args.shelves == "project", yarn=args.yarn == "on", side=args.partial, percent=percent,
+        app = App(screen, setup=args.setup, layout=layout, frames=Frames(folder),
+                  project=args.shelves == "project", inverted=args.look == "inverted", yarn=args.yarn == "on", side=args.partial, percent=percent,
                   config=config)
         if args.video:
             record(app, args.video, args.seconds, args.mock_wall, args.fps)

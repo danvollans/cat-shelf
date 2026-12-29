@@ -69,7 +69,7 @@ Put your own user name and your Pi's name for `USER@PI`.
 
 ## Good to know
 
-- Without your setup files, the shelves are where setup starts them. The program says so with a note.
+- Without your setup files, the shelves are in their default places. The program says so with a note.
 - `--seconds 600` is ten minutes. The video finishes its last round, so it runs a little longer.
 - Ten minutes at 1280x720 is roughly 20 MB.
 - Never add `--mock-wall`. It paints a pretend wall over your real one.

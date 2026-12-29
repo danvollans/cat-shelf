@@ -9,7 +9,7 @@ editor: markdown
 
 - **A projector** with HDMI. Turn off any eco or auto-dim setting.
 - **A Raspberry Pi** with Raspberry Pi OS **with desktop**. See the table below for which one.
-- **A keyboard and mouse** for the first setup only.
+- **A keyboard and mouse** for the setup only.
 - **A dim room.** A projector can't project black. The program lights the wall softly and leaves the cat dark, so the darker the room, the blacker the cat.
 
 | Board | Memory | What to run |
@@ -47,9 +47,15 @@ The download is large (about 500 MB, and 900 MB once it is on the Pi), because i
 python3 ~/cat-shelf/cat_shelf.py
 ```
 
-The first time, setup opens, and it needs the keyboard and mouse. Follow [Setup on the wall](setup-on-the-wall.md), then press **Space** to save and play. A bar shows while the pictures load. The cat then plays for as long as the program runs.
+A bar shows while the pictures load. The cat then plays for as long as the program runs. **Esc** quits.
 
-**Esc** quits.
+The first time, the shelves are in their default places. If you use `--shelves project` you may like them there. To line them up with your own shelves, open setup, which needs the keyboard and mouse:
+
+```bash
+python3 ~/cat-shelf/cat_shelf.py --setup
+```
+
+Follow [Setup on the wall](setup-on-the-wall.md), then press **Space** to save and play.
 
 ## 4. Unplug the keyboard and mouse
 

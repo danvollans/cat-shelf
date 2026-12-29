@@ -17,6 +17,11 @@ from cat_rig import D, K, rx
 
 BODY, SHADE, LINE = (28, 50, 60), (11, 23, 28), (3, 6, 8)       # screen colours, 0 to 255
 EAR, EAR_SHADE, NOSE, TONGUE = (92, 86, 116), (62, 58, 84), (122, 84, 82), (198, 92, 106)
+WHISKERS, FACE = LINE, "face"
+if R.WHITE:                                 # for --look inverted
+    BODY, SHADE, LINE = (243, 244, 248), (178, 186, 206), (22, 24, 32)
+    EAR, EAR_SHADE, NOSE = (240, 172, 184), (206, 138, 154), (232, 132, 146)
+    WHISKERS, FACE = (150, 154, 166), "face_white"
 HEAD = Vector((0, -3.95, 6.30))             # middle of the head in the standing pose, in pose units
 NECK_CUT, NECK_R = Vector((0, -2.45, 4.95)), (0.62, 0.66)       # where the new neck starts, and its half width and height at the head
 SIZE = Vector((1.50, 1.36, 1.24))           # half its width, depth and height
@@ -421,7 +426,7 @@ class Toon(R.Cat):
             m, t, out = material(name)
             im, mix, e = t.nodes.new("ShaderNodeTexImage"), t.nodes.new("ShaderNodeMixShader"), t.nodes.new("ShaderNodeEmission")
             im.extension = 'CLIP'
-            pics = [bpy.data.images.load(os.path.join(HERE, "face", f)) for f in files]
+            pics = [bpy.data.images.load(os.path.join(HERE, FACE, f)) for f in files]
             im.image = pics[0]
             t.links.new(im.outputs["Color"], e.inputs[0])
             t.links.new(im.outputs["Alpha"], mix.inputs[0])
@@ -441,7 +446,7 @@ class Toon(R.Cat):
         mouth, self.mouth_node, self.mouths = picture("mouth", [f"mouth_{i}.png" for i in range(4)])
         for m in (coat, plain("ear", EAR), plain("nose", NOSE), line):
             self.head.data.materials.append(m)
-        self.whiskers.data.materials.append(plain("whiskers", LINE))
+        self.whiskers.data.materials.append(plain("whiskers", WHISKERS))
         for m in (eye, mouth):
             self.face.data.materials.append(m)
         self.tongue.data.materials.append(plain("tongue", TONGUE))

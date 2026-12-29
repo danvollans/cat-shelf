@@ -27,6 +27,14 @@ In every round of about two minutes the cat licks a paw, stretches, scratches th
 
 This cat does everything the black cat does, with a big round head, large eyes and black outlines. Its ears are taller, so leave a little more lit wall above the top shelf.
 
+## The white cats
+
+`--look inverted`, with either cat
+
+![The white cartoon cat](images/white-cartoon-cat.jpg)
+
+The same cats in a white coat, on a black wall, for a [dark room](options.md#for-a-dark-room). They do everything the dark ones do.
+
 ## The goblin
 
 `--mode goblin`

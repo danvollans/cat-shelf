@@ -21,7 +21,7 @@ These are previews on a pretend wall, made by the program itself.
 ## Install
 
 You need a Raspberry Pi with Raspberry Pi OS **with desktop**, a projector, and a keyboard and mouse for the
-first setup. In a terminal on the Pi:
+setup. In a terminal on the Pi:
 
     sudo apt update
     sudo apt install git python3-pygame
@@ -31,7 +31,9 @@ A Pi with 512 MB of memory, such as the Zero 2 W, should play a [looping video](
 
 ## Set up, once
 
-    python3 ~/cat-shelf/cat_shelf.py
+It plays right away, with the shelves in their default places. To line them up with yours, add `--setup`:
+
+    python3 ~/cat-shelf/cat_shelf.py --setup
 
 Drag each line onto the top edge of a shelf, press **+** or **-** to size the cat, then press **Space** to save and
 play. **Esc** quits. More in [Setup on the wall](wiki/setup-on-the-wall.md).
@@ -50,6 +52,7 @@ These work over SSH, with only the projector plugged in:
 | --- | --- |
 | `--mode cartoon`, `--mode goblin` | Show the cartoon cat or the goblin |
 | `--shelves project` | Draw the shelves too, for a wall without any |
+| `--look inverted` | For a dark room: a black wall, a white cat and white shelves |
 | `--yarn on` | The cat plays with a ball of yarn |
 | `--partial left`, `--partial right` | Use only that part of the picture |
 | `--percent 20` to `80` | How much of the width `--partial` uses (50 if you leave it out) |

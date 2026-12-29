@@ -13,6 +13,7 @@ All of these work with `python3 ~/cat-shelf/cat_shelf.py`. Those for playing als
 | --- | --- | --- | --- |
 | `--mode` | `normal`, `cartoon`, `goblin` | `normal` | Who appears. See [Characters](characters.md). |
 | `--shelves` | `real`, `project` | `real` | `project` draws wooden shelves where your setup has them, for a wall without any |
+| `--look` | `normal`, `inverted` | `normal` | `inverted` is for a dark room. See [below](#for-a-dark-room). |
 | `--yarn` | `on`, `off` | `off` | The cat also plays with a ball of yarn. With `--shelves project` the ball is drawn too. |
 | `--partial` | `left`, `right` | the whole picture | Use only that part of the picture and leave the rest black |
 | `--percent` | `20` to `80` | `50` | How much of the width `--partial` uses. Needs `--partial`. |
@@ -42,7 +43,19 @@ All of these work with `python3 ~/cat-shelf/cat_shelf.py`. Those for playing als
 | 20 to 40 | One |
 | 41 to 80 | Two |
 
-Setup opens the first time you use a new side or percent, and each one is [saved separately](setup-on-the-wall.md).
+Each side and percent has a setup of its own, [saved separately](setup-on-the-wall.md). Until you do it with `--setup`, the shelves are in their default places.
+
+## For a dark room
+
+Normally the projector lights the wall, and the cat is the dark part. In a dark room you can see where that light ends. `--look inverted` turns it around: the wall stays black, so only the things on it show.
+
+![The white cat on a black wall](images/inverted.jpg)
+
+- Both cats become white, with green eyes and a pink nose.
+- With `--shelves project`, the shelves are white.
+- The basket, the yarn and the goblin keep their own colors.
+
+Setup still shows its bright wall, so that you can see the lines. The light level you choose there has no effect on this look. Most projectors show black as a very faint grey, so you may still see the edge of the picture when the room is completely dark.
 
 ## What goes together
 
