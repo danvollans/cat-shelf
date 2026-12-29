@@ -31,6 +31,14 @@ A bar shows while the pictures load. Then the cat plays for as long as the progr
 runs. In every round of about a minute it licks a paw, stretches, jumps, sleeps and
 plays with the yarn, each time in a new random order.
 
+There are two cats: the normal black one, and a cartoon one with a big round head, large
+eyes and black outlines. For the cartoon cat, add `--mode cartoon` to the command:
+
+    python3 ~/cat-shelf/cat_shelf.py --mode cartoon
+
+Your setup works for both, and `--mode` can be combined with every other option. The
+cartoon cat's ears are taller, so leave a little more lit wall above the top shelf.
+
 ## 3. Use your shelf measurements (best results)
 
 Copy `shelves_example.json` to `my_shelves.json` and put your numbers in. For each shelf:
@@ -88,7 +96,8 @@ level. **Space** saves and plays, and **Space** again returns to setup. **Esc** 
     echo 'python3 ~/cat-shelf/cat_shelf.py --layout ~/cat-shelf/my_shelves.json &' >> ~/.config/labwc/autostart
     sudo raspi-config nonint do_blanking 1
 
-Leave out the `--layout` part if you did not measure. The Pi must also log in to
+Leave out the `--layout` part if you did not measure, and add `--mode cartoon` before the
+`&` for the cartoon cat. The Pi must also log in to
 the desktop automatically (`sudo raspi-config`, System Options).
 
 ## If something is off
@@ -107,7 +116,8 @@ To try it on a laptop: `pip install pygame-ce` (works with newer Python than `py
 
 The cat is a bought 3D model that is licensed separately. The model is not included and
 may not be passed on; only the finished pictures are here, for this project. Its black
-coat, green eyes and all movements were made for this project.
+coat, green eyes and all movements were made for this project, and so were the cartoon
+cat's head, face and colours.
 
 ## Making new pictures
 
@@ -119,3 +129,11 @@ model file, which is licensed separately and not included:
 
 Leave out `--gpu HIP` to render without a graphics card, or use `OPTIX` for NVIDIA.
 `--draft` makes smaller pictures for a quick look.
+
+The cartoon cat uses the same model and moves. Its flat colours need no graphics card:
+
+    blender -b --disable-autoexec --python-exit-code 1 --python render/make_toon_clips.py -- Cat1.blend frames-cartoon
+    python3 render/pack_clips.py frames-cartoon cat_clips_cartoon --no-shadow
+
+`render/toon_rig.py` turns the model into the cartoon cat, and
+`render/draw_face.py render/face` paints the eyes and mouths.

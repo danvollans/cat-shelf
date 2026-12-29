@@ -28,6 +28,7 @@ import pygame
 HERE = Path(__file__).resolve().parent
 CONFIG = HERE / "shelves.json"
 CLIPS = HERE / "cat_clips"
+MODES = {"normal": CLIPS, "cartoon": HERE / "cat_clips_cartoon"}      # which cat to show
 FPS = 48                      # twice the 24 frames a second of the cat clips
 PAWS = 0.52                   # room the paws need on each side, in body lengths
 DEFAULTS = {
@@ -992,6 +993,7 @@ def record(app, path, seconds, mock):
 def main():
     ap = argparse.ArgumentParser(description="Projection-map a cat onto real shelves.")
     ap.add_argument("--setup", action="store_true", help="open setup mode first")
+    ap.add_argument("--mode", choices=MODES, default="normal", help="which cat to show (default: normal)")
     ap.add_argument("--windowed", action="store_true", help="run in a 1280x720 window")
     ap.add_argument("--layout", help="file of measured shelf sizes")
     ap.add_argument("--video", help="save a video instead of playing")
@@ -1012,7 +1014,7 @@ def main():
         screen = pygame.display.set_mode((0, 0), pygame.FULLSCREEN)
     pygame.display.set_caption("Cat shelf")
     try:
-        app = App(screen, setup=args.setup, layout=layout)
+        app = App(screen, setup=args.setup, layout=layout, frames=Frames(MODES[args.mode]))
         if args.video:
             record(app, args.video, args.seconds, args.mock_wall)
         else:
