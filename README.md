@@ -105,15 +105,9 @@ To try it on a laptop: `pip install pygame-ce` (works with newer Python than `py
 
 ## Credit
 
-Cat model: "3D Black and white Cat rigged" by cherrsie, TurboSquid item 2253779,
-Standard License. Changes: all black, new eyes, and all movements made for this
-project, rendered to pictures. The model file is not included and may not be passed
-on. The pictures are here for this project: under TurboSquid's license they may not be
-sold or offered as stock images, or used to train AI.
-
-The walk's timing comes from "Rigged and animated Cat" by JonasDichelle,
-https://blendswap.com/blend/18519, CC-BY 4.0
-(https://creativecommons.org/licenses/by/4.0/).
+The cat is a bought 3D model that is licensed separately. The model is not included and
+may not be passed on; only the finished pictures are here, for this project. Its black
+coat, green eyes and all movements were made for this project.
 
 ## Making new pictures
 
