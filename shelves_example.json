@@ -1,0 +1,10 @@
+{
+  "units": "inches",
+  "cat_length": 18,
+  "shelves": [
+    {"left": 0,  "height": 30, "length": 30, "thickness": 1},
+    {"left": 38, "height": 46, "length": 28, "thickness": 1},
+    {"left": 72, "height": 62, "length": 28, "thickness": 1}
+  ],
+  "ball": {"shelf": 2, "from_left": 26, "size": 3.5}
+}
