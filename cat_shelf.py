@@ -43,10 +43,24 @@ DEFAULTS = {
     "shelf_thickness": 0.0,   # strip below each line that hides the cat
     "light": 1.0,             # brightness of the light on the wall
 }
-# With --half there is room for two shelves in one half of the picture, which has its own setup file.
-HALF = {"shelves": [[[0.07, 0.82], [0.50, 0.82]],
-                    [[0.50, 0.54], [0.93, 0.54]]],
-        "ball": {"pos": [0.88, 0.54], "size": 0.19}, "cat_size": 0.28}
+PERCENT = 50                  # how much of the picture --partial uses, unless --percent says otherwise
+
+
+def part_setup(percent):
+    """What setup starts from when only part of the picture is used: one shelf up to 40%, else two."""
+    share = percent / 100
+    if percent <= 40:
+        return {"shelves": [[[0.10, 0.80], [0.90, 0.80]]],
+                "ball": {"pos": [0.84, 0.80], "size": 0.19}, "cat_size": min(0.37, 0.17 / share)}
+    return {"shelves": [[[0.10, 0.82], [0.50, 0.82]], [[0.50, 0.54], [0.90, 0.54]]],
+            "ball": {"pos": [0.868, 0.54], "size": 0.19}, "cat_size": min(0.26, 0.17 / share)}
+
+
+def part_config(side, percent):
+    """Every side and percent has a setup file of its own."""
+    return HERE / (f"shelves-{side}.json" if percent == PERCENT else f"shelves-{side}-{percent}.json")
+
+
 LIGHT = (255, 248, 250)       # near white, so the wall keeps its own colour
 
 
@@ -134,17 +148,24 @@ class Layout:
         if d.get("ball"):
             try:
                 i = int(d["ball"]["shelf"]) - 1
-                (x, y), _ = self.shelves[min(i, len(self.shelves) - 1)] if 0 <= i < len(self.shelves) + self.left_out else self.shelves[len(self.shelves)]
-                self.ball = None if i >= len(self.shelves) else (x + float(d["ball"]["from_left"]), y), float(d["ball"].get("size", 0.19 * self.cat))
+                if i < 0 or i >= len(self.shelves) + self.left_out:
+                    raise IndexError
+                size = float(d["ball"].get("size", 0.19 * self.cat))
+                along = float(d["ball"]["from_left"])
+                if i < len(self.shelves):                   # else its shelf is not in use
+                    (x, y), _ = self.shelves[i]
+                    self.ball = (x + along, y), size
             except (KeyError, TypeError, ValueError, IndexError):
                 raise SystemExit("The ball needs the number of its shelf, and from_left and size as numbers.")
         order = sorted(range(len(self.shelves)), key=lambda i: self.shelves[i][0][1])
         self.high, self.low = order[0], order[-1]
-        if self.shelves[self.high][0][1] == self.shelves[self.low][0][1]:
-            raise SystemExit("Measured layouts need at least two shelves at different heights.")
+        if len(self.shelves) > 1 and self.shelves[self.high][0][1] == self.shelves[self.low][0][1]:
+            raise SystemExit("Measured layouts with several shelves need two at different heights.")
 
     def anchors(self):
-        """Four shelf ends that pin the layout to the picture."""
+        """Four shelf ends that pin the layout to the picture, or the two ends of a single shelf."""
+        if len(self.shelves) == 1:
+            return list(self.shelves[0])
         (ll, lr), (hl, hr) = self.shelves[self.low], self.shelves[self.high]
         return [ll, lr, hr, hl]
 
@@ -161,7 +182,9 @@ class Layout:
     def notes(self):
         out = []
         if self.left_out:
-            out.append(f"--half has room for two shelves: using the first two in the file, not the other {self.left_out}.")
+            n = len(self.shelves)
+            out.append("this part of the picture has room for " + ("one shelf: using the first one" if n == 1 else
+                       "two shelves: using the first two") + f" in the file, not the other {self.left_out}.")
         for i, (a, b) in enumerate(self.shelves, 1):
             if b[0] - a[0] < 2 * PAWS * self.cat:
                 out.append(f"Shelf {i} is short for a {self.cat:g} {self.units} cat: its paws will overhang.")
@@ -219,8 +242,11 @@ class Cat:
             self.gaits.append((clip, start, stride, 0.5 * frames.count[start] / n * stride))
         self.place_ball(ball)
         self.place_basket()
-        first = 1 if self.basket and self.basket[0] == 0 else 0
+        first = 1 if self.basket and self.basket[0] == 0 and len(shelves) > 1 else 0
         self.shelf, self.u = first, sum(self.usable(first)) / 2
+        self.base = self.trip = None
+        if len(shelves) == 1:                           # the spot it always walks back to
+            self.base = self.u = self.basket[2] if self.basket else self.u if self.spot is None else self.spot
         self.x, self.y = self.on_shelf(first, self.u)
         self.right, self.tilt, self.frame = True, 0.0, ("sit", 0, False)
         self.sitting, self.previous, self.left = True, None, 0.0
@@ -264,15 +290,25 @@ class Cat:
         meta, many = self.frames.meta, len(self.shelves)
         need = (meta["basket_foot"] + meta["basket"]) * self.unit + 0.92 * PAWS * self.size
         free = [i for i in range(many) if self.length(i) >= need and not (self.ball and self.ball[0] == i)]
-        if many < 2 or not free:
+        if many == 1 and self.length(0) < need + 0.3 * self.size:       # room to walk and stretch as well
+            return
+        if not free:
             return
         i = random.choice(free)
         # At the end away from the other shelves, so that the cat seldom has to fly over it.
         middle = lambda k: self.on_shelf(k, 0.5)[0]
-        right = middle(i) >= sum(middle(k) for k in range(many) if k != i) / (many - 1)
+        right = random.random() < 0.5 if many == 1 else \
+            middle(i) >= sum(middle(k) for k in range(many) if k != i) / (many - 1)
         self.basket_right = right
         self.basket_wide = meta["basket_wide"] * self.unit / self.length(i)
         edge, reach = (meta[k] * self.unit / self.length(i) for k in ("basket_foot", "basket"))
+        # The cat leans out past the basket on its way in: stay clear of the picture's edge if the shelf is long enough.
+        slack = self.length(i) - need - (0.3 * self.size if many == 1 else 0)
+        for _ in range(int(slack / (0.25 * self.unit))):
+            x, y = self.on_shelf(i, 1 - edge if right else edge)
+            if self.on_screen(x + (5.4 if right else -5.4) * self.unit, y):
+                break
+            edge += 0.25 * self.unit / self.length(i)
         # The shelf, the basket's place on it, and the spot the cat climbs in from.
         self.basket = (i, 1 - edge, 1 - edge - reach) if right else (i, edge, edge + reach)
 
@@ -299,6 +335,8 @@ class Cat:
         Whole strides keep the paws from sliding. Only the last bit of a very
         short shelf is covered with a small step made up to 30% shorter.
         """
+        if self.trip:                       # away from a single shelf's base: back the way it came
+            return [(self.base, self.trip)]
         lo, hi = self.usable(self.shelf)
         out = []
         for sign, room in ((-1, self.u - lo), (1, hi - self.u)):
@@ -429,6 +467,17 @@ class Cat:
         for _ in range(max(1, int(strides))):
             yield from self.play(clip, move=advance([1.0, 0.0]))
         yield from self.play(start, range(n - 1, -1, -1), move=advance([1 - 0.5 / n, -1.0 / n]))
+        if self.base is not None:
+            self.trip = None if self.trip else (gait, strides)
+            if not self.trip:
+                self.u = self.base
+                self.x, self.y = self.on_shelf(self.shelf, self.u)
+
+    def back(self):
+        """With a single shelf: walk back to where the basket or the yarn is in reach."""
+        if self.trip:
+            yield from self.stand()
+            yield from self.walk(self.base, self.trip)
 
     def jump(self, target, v):
         p, q = (self.x, self.y), self.on_shelf(target, v)
@@ -512,11 +561,15 @@ class Cat:
 
     def visit(self, goal, land):
         """Jump to one exact spot, by way of other shelves if that is the better route."""
+        if self.base is not None:
+            yield from self.stand()
+            yield from self.back()
+            return
         for tries in range(6):
             if self.shelf != goal:
                 u, strides, v, blocked = self.plan(goal, land)
                 far = math.dist((self.x, self.y), self.on_shelf(goal, v)) > 3 * self.size
-                if tries >= 4 or not (blocked or (far and tries < 2)):
+                if tries >= 4 or len(self.shelves) == 2 or not (blocked or (far and tries < 2)):
                     yield from self.leap(goal, u, strides, v)
                     return
             yield from self.hop()
@@ -527,18 +580,25 @@ class Cat:
         yield from self.play("lick")
 
     def do_stretch(self):
-        for _ in range(6):
-            yield from self.stand()
-            need = 0.75 * self.size / self.length(self.shelf)
-            lo, hi = self.span(self.shelf)
-            if max(hi - self.u, self.u - lo) >= need:
-                break
+        yield from self.stand()
+        need = 0.75 * self.size / self.length(self.shelf)
+        lo, hi = self.span(self.shelf)
+        if max(hi - self.u, self.u - lo) < need:        # no room here: go where there is
             spots = [s for s in self.reachable() if max(hi - s[0], s[0] - lo) >= need]
-            if spots:                                   # no room here: walk to where there is
+            if spots:
                 yield from self.walk(*random.choice(spots))
-            elif len(self.shelves) > 1:                 # or try another shelf
-                yield from self.hop()
+            elif self.roomy():
+                yield from self.visit(*random.choice(self.roomy()))
         yield from self.stretch()
+
+    def roomy(self):
+        """Spots to jump to that leave room for a stretch: (shelf, u)."""
+        out = []
+        for i in range(len(self.shelves) if self.base is None else 0):
+            (lo, hi), (a, b) = self.span(i), self.usable(i)
+            if not (self.basket and self.basket[0] == i):
+                out += [(i, u) for u in (a, b) if max(hi - u, u - lo) >= 0.75 * self.size / self.length(i)]
+        return out
 
     def do_scratch(self):
         yield from self.stand()
@@ -550,7 +610,9 @@ class Cat:
             yield from self.scratch()
 
     def do_basket(self):
-        yield from self.visit(self.basket[0], self.basket[2])       # the jump there ends in the basket
+        yield from self.visit(self.basket[0], self.basket[2])       # a jump there ends in the basket
+        if self.base is not None:
+            yield from self.hide()
 
     def do_jump(self):
         for _ in range(random.choice((1, 2, 2, 3))):
@@ -568,11 +630,12 @@ class Cat:
         """All the actions this wall allows, shuffled."""
         todo = ["lick", "stretch", "nap"]
         self.walls = [i for i in range(len(self.shelves)) if self.tall(i, sum(self.usable(i)) / 2)
-                      and not (self.basket and self.basket[0] == i)]
+                      and (self.base is not None or not (self.basket and self.basket[0] == i))]
         if self.walls:
             todo += ["scratch"]
-        if len(self.shelves) > 1:
-            todo += ["jump"] + (["yarn"] if self.spot is not None else []) + (["basket"] if self.basket else [])
+        todo += (["yarn"] if self.spot is not None else []) + (["basket"] if self.basket else [])
+        if len(self.shelves) > (2 if self.basket else 1):       # with two, the basket gives jumps enough
+            todo += ["jump"]
         while True:
             random.shuffle(todo)
             # No action twice in a row, and no second stretch right after a nap ends in one.
@@ -591,8 +654,7 @@ class Cat:
                 elif not self.sitting and random.random() < 0.4 and self.reachable():
                     yield from self.walk(*random.choice(self.reachable()))
             if self.go_home:                            # a video ends as it began, so it can loop
-                if len(self.shelves) > 1:
-                    yield from self.visit(*home)
+                yield from self.visit(*home)
                 yield from self.stand()
                 yield from self.face(True)
                 yield from self.play("sit_down")
@@ -810,29 +872,33 @@ class App:
     INK, HOT = (0, 70, 170), (220, 0, 90)
 
     def __init__(self, screen, setup=False, config=CONFIG, layout=None, frames=None, project=False,
-                 yarn=False, half=None):
+                 yarn=False, side=None, percent=PERCENT):
         self.project = project              # draw the shelves too, for a wall without any
-        self.yarn, self.half = yarn, half
-        self.whole, self.left = screen, 0
-        if half:                            # all below happens in one half; the other stays black
+        self.yarn, self.most = yarn, None
+        self.whole, self.left, normal = screen, 0, DEFAULTS
+        if side:                            # all below happens in one part; the rest stays black
             w, h = screen.get_size()
-            self.left = w // 2 if half == "right" else 0
+            wide = round(w * percent / 100)
+            self.left, self.most = w - wide if side == "right" else 0, 1 if percent <= 40 else 2
+            normal = {**DEFAULTS, **part_setup(percent)}
             screen.fill((0, 0, 0))
-            screen = screen.subsurface((self.left, 0, w // 2, h))
+            screen = screen.subsurface((self.left, 0, wide, h))
+        self.normal = json.dumps(normal)
         self.screen, self.config, self.layout = screen, config, layout
         self.w, self.h = screen.get_size()
-        self.data = json.loads(json.dumps({**DEFAULTS, **(HALF if half else {})}))
+        self.data = json.loads(self.normal)
         if config.exists():
             self.data.update(json.loads(config.read_text()))
         else:
             setup = True
-        if half:
-            del self.data["shelves"][2:]
-        if layout and not self.data["handles"]:
+        if self.most:
+            del self.data["shelves"][self.most:]
+        if layout and len(self.data["handles"] or []) != len(layout.anchors()):
             self.data["handles"] = layout.first_guess(self.w, self.h)
             setup = True
         self.edit = "measured" if layout else "shelves"
-        self.font = pygame.font.Font(None, max(20, self.h // 28))
+        room = min(1, self.w / (0.45 * self.whole.get_width()))         # a narrow part gets smaller letters
+        self.font = pygame.font.Font(None, max(18, int(self.h / 28 * room)))
         self.frames = frames or Frames()
         self.show_help = True
         self.selected, self.dragging, self.grab = 0, False, (0, 0)
@@ -941,7 +1007,12 @@ class App:
         """Recompute the wall mapping and restart the cat from the settings."""
         px = lambda p: (p[0] * self.w, p[1] * self.h)
         if self.layout:
-            self.to_screen = quad_to_quad(self.layout.anchors(), [px(c) for c in self.data["handles"]])
+            wall, seen = self.layout.anchors(), [px(c) for c in self.data["handles"]]
+            if len(wall) == 2:                              # one shelf: the picture is as straight as the shelf is
+                for ends in (wall, seen):
+                    (ax, ay), (bx, by) = ends
+                    ends += [(bx + by - ay, by - bx + ax), (ax + by - ay, ay - bx + ax)]
+            self.to_screen = quad_to_quad(wall, seen)
             shelves, size, ball = self.layout.shelves, self.layout.cat, self.layout.ball if self.yarn else None
         else:
             full = [(0, 0), (self.w, 0), (self.w, self.h), (0, self.h)]
@@ -952,7 +1023,10 @@ class App:
             size, ball = self.data["cat_size"] * self.w, None
             if self.ball():
                 ball = mat_apply(back, *px(self.data["ball"]["pos"])), self.data["ball"]["size"] * size
-        seen = lambda x, y: mat_apply(self.to_screen, x, y)[1] > 0
+        def seen(x, y):
+            x, y = mat_apply(self.to_screen, x, y)
+            return y > 0 and 0 < x < self.w
+
         if self.frames.meta.get("kind") == "goblin":
             ball = None                                     # he brings a knife, not a ball of yarn
             self.cat = Goblin(shelves, size, self.frames) if shelves else None
@@ -1138,7 +1212,10 @@ class App:
     def help_lines(self):
         """The help for this mode, in lines that fit the picture."""
         out = []
-        for text in self.HELP[self.mode]:
+        lines = self.HELP[self.mode]
+        if self.mode == "measured" and len(self.layout.shelves) == 1:
+            lines = ["SETUP: drag the two circles onto the ends of your shelf"] + lines[2:]
+        for text in lines:
             if not self.yarn and "yarn" in text.lower():
                 continue
             fits = lambda t: self.font.size(t)[0] <= self.w - 20
@@ -1221,7 +1298,7 @@ class App:
         p = pts[self.selected]
         old = list(p)
         p[0], p[1] = clamp(x, 0.0, 1.0), clamp(y, 0.0, 1.0)
-        if self.mode in ("corners", "measured") and not is_convex(pts):
+        if self.mode in ("corners", "measured") and not (math.dist(*pts) > 0.02 and pts[0][0] < pts[1][0] if len(pts) == 2 else is_convex(pts)):
             p[:] = old                     # a crossed-over shape has no valid mapping
         self.build()
 
@@ -1262,7 +1339,7 @@ class App:
                 self.data["corners"] = json.loads(json.dumps(DEFAULTS["corners"]))
                 self.build()
         elif k == pygame.K_a:
-            if not self.half or len(self.data["shelves"]) < 2:
+            if not self.most or len(self.data["shelves"]) < self.most:
                 self.data["shelves"].append([[0.38, 0.5], [0.62, 0.5]])
                 self.select_whole(len(self.data["shelves"]) - 1)
                 self.build()
@@ -1271,7 +1348,7 @@ class App:
         elif k == pygame.K_b or (k in (pygame.K_DELETE, pygame.K_BACKSPACE) and
                                  pts and self.part()[0] == "ball"):
             if self.yarn:
-                self.data["ball"] = None if self.data["ball"] else json.loads(json.dumps((HALF if self.half else DEFAULTS)["ball"]))
+                self.data["ball"] = None if self.data["ball"] else json.loads(self.normal)["ball"]
                 self.selected = 0
                 self.build()
         elif k in (pygame.K_COMMA, pygame.K_PERIOD) and self.ball():
@@ -1385,7 +1462,7 @@ def mock_wall(app):
 
 
 def whole_wall(app, wall):
-    """With --half, the other half of the picture falls beside the wall."""
+    """With --partial, the rest of the picture falls beside the wall."""
     out = pygame.Surface(app.whole.get_size())
     out.blit(wall, (app.left, 0))
     return out
@@ -1429,15 +1506,22 @@ def main():
                     help="real: your wall has shelves; project: draw them too, where the setup has them (default: real)")
     ap.add_argument("--yarn", choices=("on", "off"), default="off",
                     help="on: the cat also plays with a ball of yarn (default: off)")
-    ap.add_argument("--half", choices=("left", "right"),
-                    help="use only this half of the picture, for two shelves; each half has its own setup")
+    ap.add_argument("--partial", choices=("left", "right"),
+                    help="use only the left or right part of the picture and leave the rest black")
+    ap.add_argument("--percent", type=int, metavar="20-80",
+                    help=f"how much of the picture --partial uses: one shelf up to 40, two from 41 (default: {PERCENT})")
     ap.add_argument("--windowed", action="store_true", help="run in a 1280x720 window")
     ap.add_argument("--layout", help="file of measured shelf sizes")
     ap.add_argument("--video", help="save a video instead of playing")
     ap.add_argument("--seconds", type=float, default=60, help="shortest length of the video")
     ap.add_argument("--mock-wall", action="store_true", help="show a pretend wall in the video")
     args = ap.parse_args()
-    layout = Layout(args.layout, 2 if args.half else None) if args.layout else None
+    if args.percent is not None and not args.partial:
+        ap.error("--percent goes with --partial left or --partial right")
+    percent = PERCENT if args.percent is None else args.percent
+    if not 20 <= percent <= 80:
+        ap.error("--percent must be from 20 to 80")
+    layout = Layout(args.layout, (1 if percent <= 40 else 2) if args.partial else None) if args.layout else None
     for note in layout.notes() if layout else []:
         print("Note:", note)
     if layout and args.yarn == "on" and args.mode != "goblin" and not layout.ball:
@@ -1454,8 +1538,8 @@ def main():
     pygame.display.set_caption("Cat shelf")
     try:
         app = App(screen, setup=args.setup, layout=layout, frames=Frames(MODES[args.mode]),
-                  project=args.shelves == "project", yarn=args.yarn == "on", half=args.half,
-                  config=HERE / f"shelves-{args.half}.json" if args.half else CONFIG)
+                  project=args.shelves == "project", yarn=args.yarn == "on", side=args.partial, percent=percent,
+                  config=part_config(args.partial, percent) if args.partial else CONFIG)
         if args.video:
             record(app, args.video, args.seconds, args.mock_wall)
         else:
