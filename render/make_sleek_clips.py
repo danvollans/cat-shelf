@@ -105,12 +105,6 @@ def tread(poses, **legs):
     return poses
 
 
-def settle(poses, high, low):
-    """Let the folded-leg shape follow how far the hips have sunk, so that the two never disagree."""
-    for p in poses:
-        p["seat"] = ease(max(0, min(1, (high - p["ph"]) / (high - low))))
-
-
 def yarn(S):
     """Playing with a real ball that lies still in front of the cat.
 
@@ -175,15 +169,16 @@ def clips(cat):
         stay.append((dict(S, ch=S["ch"] + 0.03 * math.sin(a), ts=14 * math.sin(a)), YAW))
     c["stand"] = stay
 
-    half = dict(R.SIT, pf=-2.2, ph=2.9, pp=26, cf=2.0, ch=4.9, cp=18, arch=0.15, n1=60, bf=0.2, bh=-0.2, haunch=0.15, rump=0.1, seat=0.25,
-                HL=(-1.5, 0, 45, 0), HR=(-1.9, 0, 45, 0), FL=(2.6, 0, 0, 0), FR=(2.9, 0, 0, 0))
-    n = 60
-    down = tread(flow(n, (0, S), (0.46, half), (1, R.SIT)),
-                 HL=[(.02, .24, -1.7, .35), (.50, .74, R.SIT["HL"][0], .25)],
-                 HR=[(.20, .42, -2.1, .35), (.66, .90, R.SIT["HR"][0], .25)],
-                 FR=[(.12, .34, 2.9, .3), (.58, .80, R.SIT["FR"][0], .25)],
-                 FL=[(.36, .60, R.SIT["FL"][0], .3)])
-    settle(down, 4.3, R.SIT["ph"])
+    # Sitting down: chest and front paws stay where they are, the hind feet step in
+    # and the hips slide down and forward under one arched back.
+    n = 48
+    half = dict(S, pf=-1.9, ph=3.0, pp=24, cf=2.85, ch=5.1, cp=12, arch=0.2, n1=60, t0=-5, t1=30, t2=5,
+                HL=(0, 0, 40, 0), HR=(0, 0, 40, 0))
+    down = tread(flow(n, (0, S), (0.48, half), (1, R.SIT)),
+                 HL=[(.04, .36, -1.1, .45), (.46, .78, R.SIT["HL"][0], .25)],
+                 HR=[(.22, .56, -0.9, .45), (.62, .92, R.SIT["HR"][0], .25)], FL=[], FR=[])
+    for i, p in enumerate(down):
+        p["seat"] = max(0.001, ease(min(1, i / 16)))
     c["sit_down"] = [(p, YAW + (SIT_YAW - YAW) * ease(i / (n - 1))) for i, p in enumerate(down)]
 
     # Sitting: looks at the room, looks along the shelf, flicks an ear, sways its tail.
@@ -203,7 +198,7 @@ def clips(cat):
 
     # Sitting and washing a front paw: strokes, a glance around, more strokes.
     n, wash = 120, []
-    look = dict(R.LICK, n1=66, hp=-6, tongue=0, FR=(3.5, 2.7, 45, 15), cp=30, ch=4.9)
+    look = dict(R.LICK, n1=66, hp=-6, tongue=0, FR=(4.85, 2.7, 45, 15), cp=26, ch=5.0)
     base = keys(n, (0, R.SIT), (16, R.LICK), (56, R.LICK), (64, look), (74, look), (82, R.LICK),
                 (104, R.LICK), (119, R.SIT))
     for i, p in enumerate(base):
@@ -238,10 +233,10 @@ def clips(cat):
     # shuts its eyes. The player runs it backwards for waking up.
     n = 160
     low = dict(S, pf=-2.3, ph=3.1, pp=-2, cf=2.5, ch=3.2, cp=-2, arch=0.25, n1=36, hp=-4, hy=-10, curl=0.28,
-               puff=0, shut=0, lie=0.1, t0=-35, t1=60, HL=(-1.9, 0, 45, 0), HR=(-2.3, 0, 45, 0),
+               shut=0, lie=0.1, roll=12, glide=0.6, t0=-22, t1=25, HL=(-1.9, 0, 45, 0), HR=(-2.3, 0, 45, 0),
                FL=(3.1, 0, 25, 0), FR=(3.4, 0, 25, 0))
-    down = dict(R.CURL, ph=1.95, ch=2.1, curl=0.68, puff=0.45, shut=0, lie=0.8, n1=30, hp=-4, hy=-16, hr=4,
-                t0=-45, t1=20)
+    down = dict(R.CURL, ph=1.75, ch=2.0, curl=0.68, roll=42, shut=0, lie=0.8, n1=30, hp=-4, hy=-16, hr=4,
+                t0=-30, t1=0)
     ring = dict(R.CURL, n1=16, hp=-6, hy=-24, hr=6, shut=0.25)
     lie = tread(flow(n, (0, S), (0.24, low), (0.50, down), (0.76, ring), (1, R.CURL)),
                 HL=[(.02, .16, -1.9, .3), (.36, .85, R.CURL["HL"][0], 0)],
@@ -249,7 +244,7 @@ def clips(cat):
                 FR=[(.08, .22, 3.4, .3), (.36, .85, R.CURL["FR"][0], 0)],
                 FL=[(.20, .34, 3.1, .3), (.36, .85, R.CURL["FL"][0], 0)])
     for i, p in enumerate(lie):
-        p["puff"] = ease(max(0, min(1, (i / (n - 1) - 0.12) / 0.62)))
+        p["seat"] = max(0.001, ease(min(1, i / 20)))
     c["lie_down"] = [(p, YAW) for p in lie]
 
     # Asleep: slow breaths, one twitch of the ear and of the tail tip.
