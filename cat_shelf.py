@@ -680,7 +680,7 @@ class Goblin(Cat):
             for act in random.sample([lambda: self.play("stab"), self.trick], 2):
                 yield from act()
             others = [i for i in range(len(self.shelves)) if i != self.shelf] or [self.shelf]
-            going = self.go_home
+            going = self.go_home and not self.tricks        # a video shows both tricks
             shelf, right = (0, True) if going else (random.choice(others), random.random() < 0.5)
             spots = self.spots(shelf, right)
             if going:                                   # a video ends as it began, so it can loop
