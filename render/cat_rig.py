@@ -741,9 +741,10 @@ REACH = dict(STAND, pf=-2.4, ph=5.0, pp=-8, cf=2.9, ch=4.7, cp=-12, arch=0.2, fl
 LANDED = dict(STAND, pf=-2.4, ph=3.75, pp=-6, cf=2.75, ch=3.25, cp=-6, arch=0.25,
               n1=38, hp=0, t0=0, t1=75, t2=0,
               HL=(-3.1, 0, 22, 0), HR=(-3.7, 0, 18, 0), FL=(3.05, 0, 34, 0), FR=(3.45, 0, 36, 0))
-STRETCH = dict(STAND, pf=-2.7, ph=4.85, pp=-14, cf=2.9, ch=2.75, cp=-22, arch=-0.35,
-               n1=40, hp=4, t0=48, t1=215, t2=60,
-               HL=(-2.9, 0, 0, 0), HR=(-3.5, 0, 0, 0), FL=(5.6, 0, 62, 0), FR=(5.9, 0, 62, 0))
+STRETCH = dict(STAND, pf=-3.45, ph=4.80, pp=-24, cf=1.85, ch=2.95, cp=-20, arch=-0.35,
+               n1=36, hp=0, t0=48, t1=215, t2=60,
+               HL=(-3.1, 0, -8, 0), HR=(-3.7, 0, -8, 0), FL=(6.05, 0, 61, 0), FR=(6.2, 0, 61, 0))
+
 LICK = dict(SIT, cf=2.85, ch=4.85, cp=18, arch=0.35, n1=44, hp=-46, hr=0, ts=70,
             FR=(5.45, 3.3, 45, 15), tongue=1)
 # Curled up asleep. curl bends the body into a ring.

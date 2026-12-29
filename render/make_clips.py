@@ -243,12 +243,13 @@ def clips(cat):
         wash.append((p, track(i, (0, SIT_YAW), (16, 30), (104, 30), (119, SIT_YAW))))
     c["lick"] = wash
 
-    # A long stretch: front paws step far out, chest sinks, tail curls over.
+    # A long stretch: the front paws step far out past the head until the legs are
+    # straight, the chest sinks between them, the rump stays high and the tail curls over.
     n = 72
-    deep = dict(R.STRETCH, ch=2.6, pf=-2.85, n1=48, hp=10, t1=235)
+    deep = dict(R.STRETCH, ch=R.STRETCH["ch"] - 0.12, pf=R.STRETCH["pf"] - 0.12, n1=48, hp=8, t1=235)
     reach = keys(n, (0, S), (20, R.STRETCH), (32, deep), (46, deep), (52, R.STRETCH), (71, S))
-    steps(reach, 2, 18, ("FR", "FL"), 0.35)
-    steps(reach, 53, 69, ("FL", "FR"), 0.35)
+    near, far = R.STRETCH["FL"][0], R.STRETCH["FR"][0]
+    tread(reach, FR=[(.03, .15, far, .45), (.83, .95, S["FR"][0], .45)], FL=[(.13, .25, near, .45), (.74, .86, S["FL"][0], .45)])
     for i, p in enumerate(reach):
         w = track(i, (0, 0), (20, 0), (30, 1), (46, 1), (56, 0), (n, 0))
         p["ts"] = 14 * w * math.sin((i - 20) * 0.45)
