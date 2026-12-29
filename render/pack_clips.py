@@ -1,8 +1,8 @@
 """Turn rendered frames into the small files the player loads.
 
-    python pack_clips.py RENDER_DIR ../cat_clips
+    python pack_clips.py RENDER_DIR ../cat_clips [--no-shadow]
 
-Adds a soft shadow on the wall, crops, and stores colours premultiplied by alpha.
+Adds a soft shadow on the wall unless told not to, crops, and stores colours premultiplied by alpha.
 """
 import json
 import sys
@@ -12,6 +12,7 @@ import cv2
 import numpy as np
 
 src, dst = Path(sys.argv[1]), Path(sys.argv[2])
+SHADOW = 0.0 if "--no-shadow" in sys.argv else 0.34
 meta = json.loads((src / "clips.json").read_text())
 dst.mkdir(parents=True, exist_ok=True)
 for old in dst.glob("*.png"):
@@ -37,7 +38,7 @@ for name, n in meta["clips"].items():
         rgb = im[..., :3].astype(np.float32) * a
         small = cv2.resize(a[..., 0], (w // 4, H // 4), interpolation=cv2.INTER_AREA)
         soft = cv2.resize(cv2.GaussianBlur(small, (0, 0), 4.5), (w, H))
-        soft = np.roll(soft, 9, axis=0) * 0.34
+        soft = np.roll(soft, 9, axis=0) * SHADOW
         if name not in ("fly", "launch"):
             soft[int(meta["anchor"][1]) + 2:] = 0           # no shadow on the shelf's front
         a2 = a[..., 0] + soft * (1 - a[..., 0])
