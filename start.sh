@@ -77,6 +77,44 @@ launch() {                              # run it in the background, and see if i
     done
 }
 
+play() {                                # try one way of showing the video; fails if no picture comes
+    local pid code from
+    echo "== $*" >>"$log"
+    from=$(wc -l <"$log")
+    nohup "$@" >>"$log" 2>&1 </dev/null &
+    pid=$!
+    for _ in $(seq 60); do              # a small Pi can need a long time to open the player
+        sleep 1
+        if ! kill -0 "$pid" 2>/dev/null; then
+            wait "$pid"
+            code=$?
+            [[ $code == 4 || $code == 143 ]] && exit 0      # someone ran "start.sh stop" meanwhile
+            return 1
+        fi
+        if tail -n "+$from" "$log" | grep -q '^VO: \['; then
+            sleep 3
+            kill -0 "$pid" 2>/dev/null && return 0
+        fi
+    done
+    kill "$pid" 2>/dev/null
+    sleep 1
+    kill -9 "$pid" 2>/dev/null
+    return 1
+}
+
+play_video() {
+    local chip=auto mpv
+    [[ -e /dev/video10 ]] && chip=v4l2m2m-copy              # the Raspberry Pi's own video chip
+    mpv=(mpv --title=cat-shelf --fullscreen --loop-file=inf --no-audio --no-osc --cursor-autohide=always
+         --msg-level=statusline=no --scale=bilinear --cscale=bilinear --dscale=bilinear)
+    find_wayland && export WAYLAND_DISPLAY=$wayland
+    : >"$log"
+    # CAT_MPV holds extra options for mpv, and wins over the ones here.
+    # shellcheck disable=SC2086
+    play "${mpv[@]}" --vo=gpu --hwdec=$chip ${CAT_MPV:-} -- "$1" ||
+        play "${mpv[@]}" --hwdec=no ${CAT_MPV:-} -- "$1"    # let mpv choose, without the video chip
+}
+
 start() {
     local python=python3 wayland='' run
     [[ -x $here/.venv/bin/python ]] && python=$here/.venv/bin/python
@@ -84,22 +122,17 @@ start() {
     if [[ ${1:-} == video ]]; then
         command -v mpv >/dev/null || die "The video player is missing. Install it with: sudo apt install -y mpv"
         [[ -r ${2:-} ]] || die "Say which video to play, for example: start.sh video ~/cat.mp4"
-        # The Pi's own video chip does the work where it can. CAT_MPV holds extra options for mpv.
-        # shellcheck disable=SC2206
-        run=(mpv --title=cat-shelf --fullscreen --loop-file=inf --no-audio --no-osc --cursor-autohide=always
-             --msg-level=statusline=no --hwdec=auto --scale=bilinear --cscale=bilinear --dscale=bilinear ${CAT_MPV:-} -- "$2")
     fi
     find_screen || die "No desktop found. Log in to the desktop on the Pi itself, as $(id -un), and try again."
     stop
     # Keep an X11 desktop, such as the Orange Pi's, from going dark.
     pgrep -u "$me" -x labwc >/dev/null || xset s off -dpms >/dev/null 2>&1
-    if [[ ${1:-} == video ]] && find_wayland; then
-        # The way that suits a small Pi best comes first, and the usual way if that one fails.
-        export WAYLAND_DISPLAY=$wayland
-        launch mpv --title=cat-shelf --vo=dmabuf-wayland "${run[@]:2}" || launch "${run[@]}"
+    if [[ ${1:-} == video ]]; then
+        echo "Starting the video. This can take a minute on a small Pi."
+        play_video "$2"
     else
         launch "${run[@]}"
-    fi || { tail -n 15 "$log" >&2; die "The cat did not start. The lines above are from $log."; }
+    fi || { tail -n 25 "$log" >&2; die "The cat did not start. The lines above are from $log."; }
     hide_pointer
     echo "The cat is on. It may take a minute to appear. Messages go to $log."
 }
