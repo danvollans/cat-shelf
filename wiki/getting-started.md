@@ -15,6 +15,7 @@ editor: markdown
 | Board | Memory | What to run |
 | --- | --- | --- |
 | Raspberry Pi 4 | 2 GB or more | The live program. Every round is different. |
+| Orange Pi 3B | 4 GB | The live program. It has [its own steps](orange-pi.md). |
 | Any Pi with 1 GB | 1 GB | The live program at 1280x720 only |
 | Pi Zero 2 W | 512 MB | A [looping video](looping-videos.md). The live program stutters. |
 

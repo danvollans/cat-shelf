@@ -39,7 +39,7 @@ Leave the rest as it is and apply. Then run **Import Everything** once, at the b
 
 If the new site asks readers to log in and you don't want that, give guests permission to read its pages and files, as on your other sites.
 
-The first sync takes a while and needs about 500 MB of disk space, because Git also downloads the other branches of the project.
+The first sync takes a while and needs about 800 MB of disk space, because Git also downloads the other branches of the project.
 
 ## Write a page
 

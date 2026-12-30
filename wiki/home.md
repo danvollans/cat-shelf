@@ -30,6 +30,7 @@ These are previews on a pretend wall, made by the program itself.
 | If you want to | Read |
 | --- | --- |
 | Set it up for the first time | [Getting started](getting-started.md) |
+| Set it up on an Orange Pi | [Orange Pi setup](orange-pi.md) |
 | Line the picture up with your shelves | [Setup on the wall](setup-on-the-wall.md) |
 | Use a tape measure for the best fit | [Measured shelves](measured-shelves.md) |
 | Copy a command that does what you want | [Usage examples](usage-examples.md) |
@@ -61,5 +62,5 @@ git -C ~/cat-shelf pull                                # get the newest version
 | Hiding the mouse pointer | A real Pi Zero 2 W |
 | The live program | A real Pi Zero 2 W: it freezes and stutters, so use a looping video there |
 | The live program on a Raspberry Pi 4 | Not yet. It should have enough memory. |
-| Everything on an Orange Pi 3B | Not yet. `start.sh` was tested on a simulated desktop of that kind. |
+| The live program and voice control on an Orange Pi 3B | A real Orange Pi 3B V2.1 with 4 GB: [they work](orange-pi.md) |
 | Starting at power-on | Simulated only |
