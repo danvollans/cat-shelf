@@ -22,6 +22,7 @@ cat ~/cat.log
 | The paws hang over the ends | The shelf is short for this cat. Press **-** in setup, or lower `cat_length`. |
 | The cat never uses the basket, or never scratches | There is too little room. See the table in [Characters](characters.md). |
 | The mouse pointer shows | Do [these steps](start-script.md) once, under "Hide the pointer" |
+| A window with display settings covers the cat | On an Orange Pi, do [step 7 of its setup](orange-pi.md) |
 | The screen goes dark after a while | `sudo raspi-config nonint do_blanking 1` |
 
 ## Starting
