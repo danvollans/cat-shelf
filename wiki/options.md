@@ -15,6 +15,7 @@ All of these work with `python3 ~/cat-shelf/cat_shelf.py`. Those for playing als
 | `--shelves` | `real`, `project` | `real` | `project` draws wooden shelves where your setup has them, for a wall without any. See [below](#drawn-shelves). |
 | `--look` | `normal`, `inverted` | `normal` | `inverted` is for a dark room. See [below](#for-a-dark-room). |
 | `--yarn` | `on`, `off` | `off` | The cat also plays with a ball of yarn. With `--shelves project` the ball is drawn too. |
+| `--voice` | `on`, `off` | `off` | Listen for a name and commands. Needs a microphone. See [Voice control](voice-control.md). |
 | `--partial` | `left`, `right` | the whole picture | Use only that part of the picture and leave the rest black |
 | `--percent` | `20` to `80` | `50` | How much of the width `--partial` uses. Needs `--partial`. |
 | `--layout` | a file | your saved lines | Use [measured shelves](measured-shelves.md) |
@@ -63,8 +64,9 @@ Setup still shows its bright wall, so that you can see the lines. The light leve
 
 ## What goes together
 
-Every `--mode` works with every other option. Three things to know:
+Every `--mode` works with every other option. Four things to know:
 
 - The goblin ignores `--yarn`.
 - `--percent` without `--partial` gives an error.
+- `--voice` does nothing in a video.
 - The options for playing also decide what a video shows. `--setup` and `--windowed` make no sense with `--video`.

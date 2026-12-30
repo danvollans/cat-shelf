@@ -13,3 +13,7 @@ my_shelves.json
 .venv*/
 __pycache__/
 .DS_Store
+
+# Voice control: your names, and the speech model that voice_setup.sh downloads
+voice.json
+voice/
