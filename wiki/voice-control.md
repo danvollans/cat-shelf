@@ -1,0 +1,103 @@
+---
+title: Voice control
+description: Say "hey cat, jump into the basket", with a name you choose
+published: true
+editor: markdown
+---
+
+With `--voice on` and a microphone, the cat or the goblin listens to its name and does what you say. It works with the live program only, not with [looping videos](looping-videos.md), and it is off unless you ask for it.
+
+Everything is recognized on the board itself. No sound is saved, and none is sent anywhere.
+
+## Install, once
+
+1. Plug in a USB microphone. One made for meetings hears a whole room; a headset or clip-on one does not.
+2. Run this, without `sudo`. It downloads the speech recognizer and a 17 MB English model:
+
+```bash
+sudo apt install -y python3-venv alsa-utils
+~/cat-shelf/voice_setup.sh
+```
+
+## Start it
+
+```bash
+~/cat-shelf/start.sh --voice on
+~/cat-shelf/start.sh --voice on --mode cartoon --shelves project
+```
+
+## Talk to it
+
+1. Say **"hey cat"**. A bubble with **?** appears at once. It finishes its move, faster than usual, and waits for you.
+2. Say a command within 6 seconds. The bubble shows **!** when it understood.
+
+You can also say both in one go: "hey cat, scratch the wall". If it hears no command it knows, it goes back to its own business.
+
+| The cats | Say |
+| --- | --- |
+| Jump to another shelf | "jump" |
+| Hide in the basket | "jump into the basket", "go hide" |
+| Scratch the wall | "scratch the wall" |
+| Stretch | "stretch" |
+| Nap | "take a nap", "go to sleep" |
+| Wash a paw | "lick your paw" |
+| Sit | "sit down" |
+| Play with the yarn | "play with the yarn", with `--yarn on` |
+
+| The goblin | Say |
+| --- | --- |
+| Juggle his knife | "juggle your knife", "sit down" |
+| Stab the air | "stab the air", "attack" |
+| Backflip | "do a backflip" |
+| Cartwheels | "do a cartwheel" |
+| Go through a portal | "open a portal" |
+
+| All of them | Say |
+| --- | --- |
+| Make the picture black | "hey cat, **shut down**" or "turn off" |
+| Bring it back | "hey cat, **start up**" or "wake up" |
+
+After "shut down" the program keeps running and listening, but shows nothing. It does not switch off the board or the projector. Most projectors still show black as a faint grey.
+
+A command that your wall has no room for is ignored. [Characters](characters.md) says how much room each move needs.
+
+## Choose the names
+
+`voice_setup.sh` makes a file `~/cat-shelf/voice.json`. Change the names in it, and start the program again:
+
+```json
+{
+  "normal": "cat",
+  "cartoon": "ziggy",
+  "goblin": "goblin"
+}
+```
+
+Use letters from a to z. You always say "hey" first, so leave it out here. Names of two or more syllables that sound like nothing else in the house work best.
+
+These lines are optional:
+
+| Line | What it does |
+| --- | --- |
+| `"seconds": 8` | How long they wait for a command, from 2 to 30. Without it, 6. |
+| `"sounds_like": {"ziggy": ["ziggee", "siggy"]}` | More spellings of a name that it often misses. Write them the way they sound. |
+| `"microphone": "plughw:CARD=Device"` | Use this microphone. `arecord -L` lists the names. Without it, the first USB one. |
+
+## Try the microphone
+
+This shows what it hears, without the picture. Stop the cat first.
+
+```bash
+~/cat-shelf/start.sh stop
+~/cat-shelf/.venv/bin/python ~/cat-shelf/voice.py --mode cartoon
+```
+
+- **"no microphone found"**: `arecord -l` should list it. Try another USB port.
+- **Nothing appears when you talk**: come closer, or turn the microphone up with `alsamixer` (F6 picks the microphone, F4 shows its volume).
+- **It misses the name**: add spellings with `sounds_like`, or choose a longer name.
+
+While the cat plays, the same messages are in `~/cat.log`.
+
+## How well it works
+
+So far it was tested only with computer-made voices, not with real people or on a real board. Children are harder to understand than adults, so the program also listens to a slowed-down copy of the sound, which makes a high voice deeper. Talk clearly, and expect it to miss some.

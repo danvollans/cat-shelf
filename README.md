@@ -54,6 +54,7 @@ These work over SSH, with only the projector plugged in:
 | `--shelves project` | Draw the shelves too, for a wall without any |
 | `--look inverted` | For a dark room: a black wall and a white cat |
 | `--yarn on` | The cat plays with a ball of yarn |
+| `--voice on` | Say "hey cat, jump into the basket". See [Voice control](wiki/voice-control.md) |
 | `--partial left`, `--partial right` | Use only that part of the picture |
 | `--percent 20` to `80` | How much of the width `--partial` uses (50 if you leave it out) |
 | `--layout FILE` | Use [measured shelves](wiki/measured-shelves.md) |
