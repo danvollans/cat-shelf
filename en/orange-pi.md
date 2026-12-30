@@ -102,6 +102,23 @@ Test it with `sudo reboot`. `start.sh not-at-boot` undoes it.
 
 There is no `raspi-config` on an Orange Pi, and you don't need it: the desktop already logs in by itself, and `start.sh` keeps the screen from going dark. The steps to hide the pointer are for the Raspberry Pi's desktop only.
 
+## 7. Turn the projector off and on without a popup
+
+Each time the projector comes on, the desktop sees a new display. It then opens a window with display settings on top of the cat, and without a mouse you can't close it. Run this once over SSH, as your user and without `sudo`, while the desktop is running:
+
+```bash
+export "$(tr '\0' '\n' < /proc/$(pgrep -u $USER -o -x xfce4-session)/environ | grep ^DBUS_SESSION_BUS_ADDRESS=)"
+xfconf-query -c displays -p /Notify -n -t int -s 2
+xfconf-query -c displays -p /Notify
+pkill -f xfce4-display-settings
+```
+
+- The first line lets the commands reach the desktop from SSH.
+- The second tells the desktop to use a new display without asking. The third should print `2`.
+- The last closes the window if it is open now.
+
+The setting survives restarts. To get the window back, run the first two lines again with `1` instead of `2`.
+
 ## If something goes wrong
 
 | What happens | Why, and what to do |
@@ -111,9 +128,11 @@ There is no `raspi-config` on an Orange Pi, and you don't need it: the desktop a
 | `arecord -l` doesn't list the microphone | Move it to the USB 3 port |
 | "No such device", then "Device or resource busy" | The microphone dropped off its USB port. Stop the cat, move the microphone to the USB 3 port, and start again. This is what helped on the board we used. |
 | The projector says there is no HDMI signal | If the cat isn't running, the screen has probably gone to sleep. Start the cat with `start.sh`, which keeps it on. If that doesn't help, connect the projector first and then restart the board. |
+| A window with display settings covers the cat | The projector was turned off and on. Do step 7. You don't need to restart. |
+| The picture has the wrong size after the projector was off | `xrandr -display :0` shows the size in use. Set 1280x720 with `xrandr -display :0 -s 1280x720`, and start the cat again. |
 | Step 2 changed nothing | `sudo grep -r autologin-user /etc/lightdm` shows which user the desktop logs in as |
 | Anything else | `cat ~/cat.log`, and [Troubleshooting](troubleshooting.md) |
 
 ## What has been tried
 
-The live program and voice control run on a real Orange Pi 3B V2.1 with 4 GB. Starting at power-on has only been tested in simulation.
+The live program and voice control run on a real Orange Pi 3B V2.1 with 4 GB. So does turning the projector off and on while the cat plays, with step 7 done. Starting at power-on has only been tested in simulation.
