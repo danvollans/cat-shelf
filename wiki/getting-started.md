@@ -39,7 +39,7 @@ sudo apt install git python3-pygame
 git clone https://github.com/danvollans/cat-shelf.git ~/cat-shelf
 ```
 
-The download is large (about 500 MB, and 900 MB once it is on the Pi), because it holds every picture of the cats and the goblin.
+The download is large (about 800 MB, and 1.5 GB once it is on the Pi), because it holds every picture of the cats and the goblin.
 
 ## 3. Start it
 
