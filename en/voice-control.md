@@ -11,7 +11,7 @@ Everything is recognized on the board itself. No sound is saved, and none is sen
 
 ## Install, once
 
-1. Plug in a USB microphone. One made for meetings hears a whole room; a headset or clip-on one does not.
+1. Plug in a USB microphone. On an Orange Pi, use the [USB 3 port](orange-pi.md). One made for meetings hears a whole room; a headset or clip-on one does not.
 2. Run this, without `sudo`. It downloads the speech recognizer and a 17 MB English model:
 
 ```bash
@@ -104,7 +104,8 @@ This shows what it hears, without the picture. Stop the cat first.
 ~/cat-shelf/.venv/bin/python ~/cat-shelf/voice.py --mode cartoon
 ```
 
-- **"no microphone found"**: `arecord -l` should list it. Try another USB port.
+- **"no microphone found"**: `arecord -l` should list it. Try another USB port. If it is listed, your user may not use sound: `sudo usermod -aG audio "$USER"`, then restart.
+- **"No such device"** or **"Device or resource busy"**: it dropped off its USB port. Try another one, best a USB 3 port.
 - **"only silence so far"**: the microphone is muted, or on a Mac, Terminal may not use it.
 - **Nothing appears when you talk**: come closer, or turn the microphone up with `alsamixer` (F6 picks the microphone, F4 shows its volume).
 - **It misses the name**: add spellings with `sounds_like`, or choose a longer name.
@@ -113,4 +114,4 @@ While the cat plays, the same messages are in `~/cat.log`.
 
 ## How well it works
 
-So far it was tested only with computer-made voices, not with real people, on a real board or on a real Mac. Children are harder to understand than adults, so the program also listens to a slowed-down copy of the sound, which makes a high voice deeper. Talk clearly, and expect it to miss some.
+It works on a real Orange Pi 3B. How well it understands different people across a room has not been measured: the careful tests used computer-made voices. Children are harder to understand than adults, so the program also listens to a slowed-down copy of the sound, which makes a high voice deeper. Talk clearly, and expect it to miss some.
