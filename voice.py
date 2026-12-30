@@ -24,10 +24,12 @@ MODEL = HERE / "voice" / "sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01"
 RATE = 16000
 CHILD = 1.25                    # a child's voice is about this much higher than those the recognizer learned from
 CHUNK = RATE // 10
+LINUX = sys.platform.startswith("linux")       # records with arecord there, and with sounddevice on a Mac
+USUAL = "the usual microphone"
 DEFAULTS = {"normal": "cat", "cartoon": "cat", "goblin": "goblin",      # what each of them is called
             "sounds_like": {},              # other spellings of a name: {"ziggy": ["ziggee"]}
             "seconds": 6,                   # how long they wait for a command
-            "microphone": "auto"}           # or a name that "arecord -L" lists, such as plughw:CARD=Device
+            "microphone": "auto"}           # or a name, see wiki/voice-control.md
 
 # What you can say. The key is the action: do_jump and so on in cat_shelf.py.
 # Some phrases are wrong on purpose: that is how the recognizer tends to spell the right ones.
@@ -166,7 +168,9 @@ class Hearing:
 
 
 def find_microphone():
-    """The first USB microphone, or else the first of any kind."""
+    """The first USB microphone, or else the first of any kind. On a Mac, the one chosen in its settings."""
+    if not LINUX:
+        return USUAL
     listed = subprocess.run(["arecord", "-l"], capture_output=True, text=True, env={**os.environ, "LC_ALL": "C"}).stdout
     cards = re.findall(r"^card \d+: (\S+) \[(.*?)\], device (\d+): (.*)$", listed, re.M)
     if not cards:
@@ -179,11 +183,32 @@ def say(word):
     print(word, flush=True)
 
 
+def record(microphone):
+    """The sound of a microphone, a tenth of a second at a time, until it stops."""
+    if LINUX:
+        recorder = subprocess.Popen(["arecord", "-q", "-D", microphone, "-f", "S16_LE", "-r", str(RATE), "-c", "1",
+                                     "-t", "raw"], stdout=subprocess.PIPE)
+        try:
+            while data := recorder.stdout.read(2 * CHUNK):
+                yield data[:len(data) // 2 * 2]
+        finally:
+            recorder.kill()
+            recorder.wait()
+    else:
+        import sounddevice
+        try:
+            with sounddevice.RawInputStream(RATE, CHUNK, None if microphone == USUAL else microphone, 1, "int16") as stream:
+                while True:
+                    yield bytes(stream.read(CHUNK)[0])
+        except (sounddevice.PortAudioError, ValueError) as e:       # unplugged, or no such microphone
+            say(f"# {e}")
+
+
 def listen(mode, parent=None):
     """Print each word heard on a line of its own, for as long as the program that started this runs."""
     import numpy as np
     config = settings()
-    hearing, told = Hearing(keywords(mode, config)), None
+    hearing, told, hint = Hearing(keywords(mode, config)), None, False
     while True:
         microphone = find_microphone() if config["microphone"] == "auto" else config["microphone"]
         state = f"# listening on {microphone}" if microphone else "# no microphone found; plug one in"
@@ -191,17 +216,18 @@ def listen(mode, parent=None):
             told = state
             say(state)
         if microphone:
-            recorder = subprocess.Popen(["arecord", "-q", "-D", microphone, "-f", "S16_LE", "-r", str(RATE), "-c", "1",
-                                         "-t", "raw"], stdout=subprocess.PIPE)
-            try:
-                while data := recorder.stdout.read(2 * CHUNK):
-                    if parent and os.getppid() != parent:
-                        return
-                    for word in hearing.feed(np.frombuffer(data[:len(data) // 2 * 2], np.int16).astype(np.float32) / 32768):
-                        say(word)
-            finally:
-                recorder.kill()
-                recorder.wait()
+            silent = 0                      # chunks without any sound at all: a real microphone always has some noise
+            for data in record(microphone):
+                if parent and os.getppid() != parent:
+                    return
+                sound = np.frombuffer(data, np.int16)
+                silent = 0 if sound.any() else silent + 1
+                if silent == 50 and not hint:
+                    hint = True
+                    say("# only silence so far: is the microphone switched off?" + ("" if LINUX else
+                        " On a Mac, allow it for the terminal app in System Settings > Privacy & Security > Microphone."))
+                for word in hearing.feed(sound.astype(np.float32) / 32768):
+                    say(word)
             told = None
             say("# the microphone stopped; trying again")
         time.sleep(3)                       # unplugged, or not there yet at power-on
@@ -242,9 +268,10 @@ def missing():
     """What still has to be installed, in words, or None."""
     from importlib.util import find_spec
     from shutil import which
-    if not all(find_spec(m) for m in ("sherpa_onnx", "sentencepiece", "numpy")) or not (MODEL / "tokens.txt").exists():
+    needed = ["sherpa_onnx", "sentencepiece", "numpy"] + ([] if LINUX else ["sounddevice"])
+    if not all(find_spec(m) for m in needed) or not (MODEL / "tokens.txt").exists():
         return f"Voice control is not installed yet. Run this once: {HERE / 'voice_setup.sh'}"
-    if not which("arecord"):
+    if LINUX and not which("arecord"):
         return "The recording program is missing. Install it with: sudo apt install -y alsa-utils"
 
 

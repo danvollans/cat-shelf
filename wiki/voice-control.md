@@ -19,6 +19,18 @@ sudo apt install -y python3-venv alsa-utils
 ~/cat-shelf/voice_setup.sh
 ```
 
+## On a Mac
+
+You can try it on a Mac, with the microphone that is built in. There is no `alsa-utils` to install, and `start.sh` is not for a Mac. In Terminal:
+
+```bash
+cd ~/cat-shelf
+./voice_setup.sh
+.venv/bin/python cat_shelf.py --windowed --voice on --mode cartoon --shelves project
+```
+
+The first time, macOS asks whether Terminal may use the microphone: choose **Allow**. If you missed it, switch Terminal on in **System Settings > Privacy & Security > Microphone** and start again. It listens to the microphone chosen in **System Settings > Sound > Input**.
+
 ## Start it
 
 ```bash
@@ -81,7 +93,7 @@ These lines are optional:
 | --- | --- |
 | `"seconds": 8` | How long they wait for a command, from 2 to 30. Without it, 6. |
 | `"sounds_like": {"ziggy": ["ziggee", "siggy"]}` | More spellings of a name that it often misses. Write them the way they sound. |
-| `"microphone": "plughw:CARD=Device"` | Use this microphone. `arecord -L` lists the names. Without it, the first USB one. |
+| `"microphone": "plughw:CARD=Device"` | Use this microphone. `arecord -L` lists the names. Without it, the first USB one. On a Mac, use a name from **Sound > Input**. |
 
 ## Try the microphone
 
@@ -93,6 +105,7 @@ This shows what it hears, without the picture. Stop the cat first.
 ```
 
 - **"no microphone found"**: `arecord -l` should list it. Try another USB port.
+- **"only silence so far"**: the microphone is muted, or on a Mac, Terminal may not use it.
 - **Nothing appears when you talk**: come closer, or turn the microphone up with `alsamixer` (F6 picks the microphone, F4 shows its volume).
 - **It misses the name**: add spellings with `sounds_like`, or choose a longer name.
 
@@ -100,4 +113,4 @@ While the cat plays, the same messages are in `~/cat.log`.
 
 ## How well it works
 
-So far it was tested only with computer-made voices, not with real people or on a real board. Children are harder to understand than adults, so the program also listens to a slowed-down copy of the sound, which makes a high voice deeper. Talk clearly, and expect it to miss some.
+So far it was tested only with computer-made voices, not with real people, on a real board or on a real Mac. Children are harder to understand than adults, so the program also listens to a slowed-down copy of the sound, which makes a high voice deeper. Talk clearly, and expect it to miss some.
