@@ -8,6 +8,7 @@ cat dark: the cat is where the light is not.
     python3 cat_shelf.py --setup                  line the picture up with your shelves
     python3 cat_shelf.py --layout my_shelves.json use measured shelf sizes
     python3 cat_shelf.py --windowed               try it in a window on a laptop
+    python3 cat_shelf.py --voice on               listen for "hey cat, jump into the basket" (see wiki/voice-control.md)
     python3 cat_shelf.py --layout my_shelves.json --video out.mp4 --mock-wall
                                                   save a preview (needs ffmpeg)
 
@@ -18,8 +19,10 @@ Cat model: "3D Black and white Cat rigged" by cherrsie, TurboSquid 2253779
 import argparse
 import json
 import math
+import os
 import random
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -229,8 +232,18 @@ class Frames:
 
 
 # ---- the cat's behaviour ----------------------------------------------------
+class Called(Exception):
+    """Someone said its name: drop what is left of the current action."""
+
+
 class Cat:
     basket = None
+    # Moves that go faster once it is called, so that nobody has to wait long.
+    HURRY = {"stand", "sit", "lick", "stretch", "yarn", "lie_down", "sleep", "scratch", "climb", "spring",
+             "toss", "stab", "stand_up"}
+    called = listening = False      # its name was heard; it is now waiting for a command
+    patience = settle = 0.0         # seconds left to say a command, and to correct one
+    wish = None                     # the command it will follow
 
     def __init__(self, shelves, size, frames, on_screen=lambda x, y: True, ball=None):
         """shelves: [((x,y),(x,y)), ...] left to right in wall units; size: body length;
@@ -416,9 +429,63 @@ class Cat:
             if move:
                 move()
             # Time left over from the last picture counts, or slow screens would slow the cat.
-            self.left += 1.0 / rate
+            self.left += 1.0 / (rate * (2 if self.called and not self.listening and clip in self.HURRY else 1))
             while self.left > 1e-6:
                 self.left -= yield
+
+    # -- voice control --
+    def can(self):
+        """The commands this wall has room for."""
+        self.round(None)                                # works out where there is room to scratch
+        return {"lick", "stretch", "nap", "sit"} | ({"scratch"} if self.walls else set()) | \
+            ({"yarn"} if self.spot is not None else set()) | ({"basket"} if self.basket else set()) | \
+            ({"jump"} if len(self.shelves) > 1 else set())
+
+    def call(self, seconds):
+        """Someone said its name."""
+        self.called, self.wish, self.settle = True, None, 0.0
+        self.patience = self.seconds = seconds
+
+    def command(self, action):
+        """Someone said what to do. "Jump" gives way to the rest of "jump into the basket"."""
+        if self.called and action in self.can() and self.wish in (None, "jump"):
+            self.wish, self.settle = action, 0.7
+
+    def check(self):
+        """Called between moves, where it can stop without a jolt."""
+        if self.called:
+            raise Called
+
+    def attend(self):
+        """Sit up and wait for a command."""
+        yield from self.stand()
+        yield from self.play("sit_down")
+        self.sitting = True
+
+    def idle(self, n):
+        yield from self.play("sit", [n % self.frames.count["sit"]])
+
+    def answer(self):
+        """Its name was heard: listen, and do as it is told, if anything."""
+        while self.called:
+            try:
+                if not self.sitting and self.wish is None:
+                    yield from self.attend()
+                self.listening, n = True, 0
+                self.patience = max(self.patience, 0.7 * self.seconds)      # it may have been busy until now
+                while (self.patience > 0 and self.wish is None) or self.settle > 0:
+                    yield from self.idle(n)
+                    n += 1
+                wish = self.wish
+                self.called, self.listening, self.wish = False, False, None
+                if wish:
+                    yield from getattr(self, "do_" + wish)()
+            except Called:
+                pass
+
+    def do_sit(self):
+        yield from self.sit()
+        yield from self.sit()
 
     def face(self, right):
         if right != self.right:
@@ -429,9 +496,11 @@ class Cat:
         """Lie down, curl up, sleep a while, get up again and stretch."""
         yield from self.play("lie_down")
         for _ in range(random.choice((2, 3, 4))):
-            yield from self.play("sleep")
+            if not self.called:
+                yield from self.play("sleep")
         n = self.frames.count["lie_down"]
         yield from self.play("lie_down", range(n - 1, -1, -1))
+        self.check()
         yield from self.stretch()
 
     def yarn(self):
@@ -543,6 +612,7 @@ class Cat:
 
     def hop(self):
         """Jump to another shelf: rather a near one with a clear path, and not straight back."""
+        self.check()
         others = [i for i in range(len(self.shelves)) if i != self.shelf]
         plans, weights = [self.plan(i) for i in others], []
         for i, (_, _, _, blocked) in zip(others, plans):
@@ -555,9 +625,11 @@ class Cat:
         yield from self.leap(goal, u, strides, v)
 
     def leap(self, goal, u, strides, v):
+        self.check()
         yield from self.stand()
         self.previous = self.shelf
         yield from self.walk(u, strides)
+        self.check()
         if random.random() < 0.4:
             yield from self.play("stand")
         yield from self.jump(goal, v)
@@ -580,6 +652,7 @@ class Cat:
     # The things the cat does. Each comes up once in every round, in a new order.
     def do_lick(self):
         yield from self.sit()
+        self.check()
         yield from self.play("lick")
 
     def do_stretch(self):
@@ -592,6 +665,7 @@ class Cat:
                 yield from self.walk(*random.choice(spots))
             elif self.roomy():
                 yield from self.visit(*random.choice(self.roomy()))
+        self.check()
         yield from self.stretch()
 
     def roomy(self):
@@ -609,12 +683,14 @@ class Cat:
             i = random.choice([i for i in self.walls if i != self.shelf] or [self.shelf])
             if i != self.shelf:
                 yield from self.visit(i, sum(self.usable(i)) / 2)
+        self.check()
         if self.tall(self.shelf, self.u):
             yield from self.scratch()
 
     def do_basket(self):
         yield from self.visit(self.basket[0], self.basket[2])       # a jump there ends in the basket
         if self.base is not None:
+            self.check()
             yield from self.hide()
 
     def do_jump(self):
@@ -627,6 +703,7 @@ class Cat:
 
     def do_yarn(self):
         yield from self.visit(self.ball[0], self.spot)
+        self.check()
         yield from self.yarn()
 
     def round(self, last):
@@ -651,7 +728,12 @@ class Cat:
         yield from self.sit()
         while True:
             for last in self.round(last):
-                yield from getattr(self, "do_" + last)()
+                try:
+                    self.check()
+                    yield from getattr(self, "do_" + last)()
+                except Called:
+                    pass
+                yield from self.answer()
                 if random.random() < 0.4:
                     yield from self.sit()
                 elif not self.sitting and random.random() < 0.4 and self.reachable():
@@ -665,6 +747,8 @@ class Cat:
                 yield from self.play("sit")
 
     def update(self, dt):
+        self.patience -= dt
+        self.settle -= dt
         self.life.send(dt)
 
 
@@ -682,7 +766,7 @@ class Goblin(Cat):
         self.cut = None         # (x, side): he shows only on that side (-1 or 1) of a portal
         self.tilt, self.left, self.seen = 0.0, 0.0, True
         self.go_home = self.is_home = False
-        self.tricks = []
+        self.tricks, self.sitting = [], True
         self.shelf, self.right = 0, True
         _, self.x, out = self.spots(0, True)
         self.ahead = out - self.x                   # where the next portal opens, seen from him
@@ -826,30 +910,94 @@ class Goblin(Cat):
         if self.tricks.pop() == "flip" or not (yield from self.cartwheels()):
             yield from self.play("flip")
 
+    def sit(self):
+        if not self.sitting:
+            yield from self.play("stand_up", range(self.frames.count["stand_up"])[::-1])
+            self.sitting = True
+
+    def stand(self):
+        if self.sitting:
+            yield from self.play("stand_up")
+            self.sitting = False
+
+    def travel(self, shelf, right, spots):
+        yield from self.stand()
+        yield from self.leave(self.x + self.ahead)
+        self.ahead = spots[2] - spots[1]
+        yield from self.wait(0.5)
+        yield from self.arrive(shelf, right, spots)
+
+    def somewhere(self):
+        """Another shelf, and which way he will face there."""
+        others = [i for i in range(len(self.shelves)) if i != self.shelf] or [self.shelf]
+        return random.choice(others), random.random() < 0.5
+
+    # -- voice control --
+    def can(self):
+        return {"juggle", "stab", "flip", "wheel", "portal"}
+
+    def attend(self):
+        """He listens as he is, sitting or standing."""
+        yield from ()
+
+    def idle(self, n):
+        n = abs((n // 3 + 5) % 10 - 5)                  # a slow sway
+        yield from self.play("toss" if self.sitting else "stab", [n])
+
+    def do_juggle(self):
+        yield from self.sit()
+        yield from self.play("toss")
+
+    def do_stab(self):
+        yield from self.stand()
+        yield from self.play("stab")
+
+    def do_flip(self):
+        yield from self.stand()
+        yield from self.play("flip")
+
+    def do_wheel(self):
+        yield from self.stand()
+        if not (yield from self.cartwheels()):
+            yield from self.play("flip")
+
+    def do_portal(self):
+        where = self.somewhere()
+        yield from self.travel(*where, self.spots(*where))
+
     def live(self):
         yield
         home = (0, True, None, self.x)
         while True:
-            for _ in range(random.randint(1, 2)):
-                yield from self.play("toss")
-            yield from self.play("stand_up")
-            for act in random.sample([lambda: self.play("stab"), self.trick], 2):
-                yield from act()
-            others = [i for i in range(len(self.shelves)) if i != self.shelf] or [self.shelf]
-            going = self.go_home and not self.tricks        # a video shows both tricks
-            shelf, right = (0, True) if going else (random.choice(others), random.random() < 0.5)
-            spots = self.spots(shelf, right)
-            if going:                                   # a video ends as it began, so it can loop
-                shift = home[3] - spots[1]
-                spots = [x + shift for x in spots]
-            yield from self.leave(self.x + self.ahead)
-            self.ahead = spots[2] - spots[1]
-            yield from self.wait(0.5)
-            yield from self.arrive(shelf, right, spots)
-            yield from self.play("stand_up", range(self.frames.count["stand_up"])[::-1])
-            if going:
-                self.is_home = True
-                yield from self.play("toss", [0])
+            try:
+                yield from self.show(home)
+            except Called:
+                yield from self.answer()
+
+    def show(self, home):
+        """One round of everything he does by himself."""
+        yield from self.sit()
+        for _ in range(random.randint(1, 2)):
+            self.check()
+            yield from self.play("toss")
+        self.check()
+        yield from self.stand()
+        for act in random.sample([lambda: self.play("stab"), self.trick], 2):
+            self.check()
+            yield from act()
+        self.check()
+        going = self.go_home and not self.tricks        # a video shows both tricks
+        shelf, right = (0, True) if going else self.somewhere()
+        spots = self.spots(shelf, right)
+        if going:                                       # a video ends as it began, so it can loop
+            shift = home[3] - spots[1]
+            spots = [x + shift for x in spots]
+        yield from self.travel(shelf, right, spots)
+        self.check()
+        yield from self.sit()
+        if going:
+            self.is_home = True
+            yield from self.play("toss", [0])
 
 
 # ---- app ------------------------------------------------------------------
@@ -875,7 +1023,9 @@ class App:
     INK, HOT = (0, 70, 170), (220, 0, 90)
 
     def __init__(self, screen, setup=False, config=CONFIG, layout=None, frames=None, project=False,
-                 inverted=False, yarn=False, side=None, percent=PERCENT):
+                 inverted=False, yarn=False, side=None, percent=PERCENT, ears=None, seconds=6):
+        self.ears, self.seconds = ears, seconds     # voice control, and how long it waits for a command
+        self.asleep, self.open, self.fade, self.sign = False, 0.0, None, None
         self.project = project              # draw the shelves too, for a wall without any
         self.inverted = inverted            # a black wall and a white cat, for a dark room
         self.yarn, self.most = yarn, None
@@ -1002,6 +1152,7 @@ class App:
 
     def set_mode(self, mode):
         self.mode, self.selected, self.dragging = mode, 0, False
+        self.asleep, self.fade, self.sign = False, None, None
         pygame.mouse.set_visible(mode != "play")
         self.build()
         self.back = self.light
@@ -1166,8 +1317,63 @@ class App:
                 new.append(self.draw_cat())
             for box in new:
                 self.cover_fronts(box)
+            if self.cat.called and getattr(self.cat, "seen", True):
+                new.append(self.draw_sign(new[-1]))
+            else:
+                self.sign = None
         pygame.display.update([r.move(self.left, 0) for r in self.dirty + new])
         self.dirty = new
+
+    def draw_sign(self, box):
+        """A small bubble over its head: "?" while it listens, "!" once it knows what to do."""
+        (ax, ay), (bx, by) = (mat_apply(self.to_screen, self.cat.x + k * self.cat.size, self.cat.y) for k in (0, 1))
+        size = max(24, round(0.3 * math.hypot(bx - ax, by - ay)))
+        x, y = box.centerx + (0.45 if self.cat.right else -0.45) * box.w, box.top - 0.35 * size
+        if self.sign:                                   # glides along, so that it does not shake with every picture
+            x, y = lerp(self.sign[0], x, 0.12), lerp(self.sign[1], y, 0.12)
+        self.sign = x, y
+        img = pygame.Surface((size * 4, size * 4), pygame.SRCALPHA)
+        for r, colour in ((2.0, (70, 60, 80)), (1.84, (255, 255, 255))):
+            pygame.draw.circle(img, colour, (size * 2, size * 2), r * size)
+        text = pygame.font.Font(None, size * 4).render("!" if self.cat.wish else "?", True, (70, 60, 80))
+        img.blit(text, text.get_rect(center=(size * 2, size * 2.1)))
+        img = pygame.transform.smoothscale(img, (size, size))
+        at = img.get_rect(center=(round(x), round(y))).clamp(self.screen.get_rect())
+        self.screen.blit(img, at)
+        return at
+
+    # -- voice control --
+    def hear(self, word):
+        """A name or a command. Commands count only for a few seconds after the name."""
+        if self.mode != "play" or not self.cat:
+            return
+        if word == "wake":
+            self.open = self.seconds
+            if not self.asleep:
+                self.cat.call(self.seconds)
+        elif self.asleep:
+            if word == "startup" and self.open > 0:
+                self.asleep, self.fade, self.open, self.sign = False, None, 0.0, None
+                self.screen.blit(self.back, (0, 0))
+                pygame.display.flip()
+                self.dirty = []
+        elif word == "shutdown":
+            if self.cat.called:
+                self.asleep, self.open = True, 0.0
+                self.cat.called, self.cat.listening, self.cat.wish = False, False, None
+                self.fade = 1.0, self.screen.copy()
+        else:
+            self.cat.command(word)
+
+    def sleep(self, dt):
+        """After "shut down": fade to black, and stay black until "start up"."""
+        if self.fade:
+            left, picture = self.fade
+            left = max(0.0, left - dt)
+            self.screen.blit(picture, (0, 0))
+            self.screen.fill((round(255 * left),) * 3, special_flags=pygame.BLEND_RGB_MULT)
+            pygame.display.flip()
+            self.fade = (left, picture) if left else None
 
     def draw_setup(self):
         scr = self.screen
@@ -1418,7 +1624,12 @@ class App:
         return True
 
     def step(self, dt):
-        if self.mode == "play":
+        self.open -= dt
+        for word in self.ears.words() if self.ears else ():
+            self.hear(word)
+        if self.asleep:
+            self.sleep(dt)
+        elif self.mode == "play":
             if self.cat:
                 self.cat.update(dt)
             self.draw_play()
@@ -1541,6 +1752,8 @@ def main():
                     help="use only the left or right part of the picture and leave the rest black")
     ap.add_argument("--percent", type=int, metavar="20-80",
                     help=f"how much of the picture --partial uses: one shelf up to 40, two from 41 (default: {PERCENT})")
+    ap.add_argument("--voice", choices=("on", "off"), default="off",
+                    help="on: listen for \"hey cat\" and a command; run voice_setup.sh once first (default: off)")
     ap.add_argument("--windowed", action="store_true", help="run in a 1280x720 window")
     ap.add_argument("--layout", help="file of measured shelf sizes")
     ap.add_argument("--video", help="save a video instead of playing")
@@ -1554,6 +1767,18 @@ def main():
     percent = PERCENT if args.percent is None else args.percent
     if not 20 <= percent <= 80:
         ap.error("--percent must be from 20 to 80")
+    ears, config_voice = None, {"seconds": 6}
+    if args.voice == "on" and not args.video:               # a video has nobody to listen to
+        import voice
+        try:
+            config_voice = voice.settings()
+        except ValueError as e:
+            ap.error(str(e))
+        if voice.missing():
+            own = HERE / ".venv" / "bin" / "python"         # where voice_setup.sh puts the recognizer
+            if own.exists() and Path(sys.prefix).resolve() != own.parent.parent.resolve():
+                os.execv(own, [str(own), "-u", *sys.argv])
+            ap.error(voice.missing())
     folder = MODES[args.mode]
     if args.look == "inverted":                             # the goblin keeps his own colours
         folder = WHITE.get(args.mode, folder)
@@ -1585,12 +1810,16 @@ def main():
     try:
         app = App(screen, setup=args.setup, layout=layout, frames=Frames(folder),
                   project=args.shelves == "project", inverted=args.look == "inverted", yarn=args.yarn == "on", side=args.partial, percent=percent,
-                  config=config)
+                  config=config, seconds=config_voice["seconds"])
         if args.video:
             record(app, args.video, args.seconds, args.mock_wall, args.fps)
         else:
+            if args.voice == "on":
+                app.ears = ears = voice.Ears(args.mode)
             app.run()
     finally:
+        if ears:
+            ears.close()
         pygame.quit()
 
 

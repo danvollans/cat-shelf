@@ -41,6 +41,17 @@ You don't have to stop first. Starting again with other options replaces what is
 ~/cat-shelf/start.sh --yarn on --mode cartoon --shelves project
 ```
 
+## With your voice
+
+```bash
+~/cat-shelf/voice_setup.sh                                          # once
+~/cat-shelf/start.sh --voice on                                     # then say "hey cat, scratch the wall"
+~/cat-shelf/start.sh --voice on --mode goblin --look inverted       # "hey goblin, do a backflip"
+~/cat-shelf/start.sh at-boot --voice on --mode cartoon              # listen from power-on
+```
+
+[Voice control](voice-control.md) has all the commands, and how to choose the names.
+
 ## Only part of the picture is on the wall
 
 ```bash
