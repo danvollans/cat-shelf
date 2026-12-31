@@ -15,7 +15,7 @@ src, gate, dst = map(Path, sys.argv[1:4])
 meta = json.loads((src / "clips.json").read_text())
 portal = json.loads((gate / "portal.json").read_text())
 dst.mkdir(parents=True, exist_ok=True)
-for old in dst.glob("*.png"):
+for old in [*dst.glob("*.png"), *dst.glob("*.webp")]:
     old.unlink()
 W, H = meta["size"]
 ppu = 1 / meta["units_per_px"]

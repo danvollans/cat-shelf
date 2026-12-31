@@ -33,6 +33,8 @@ Then type `cat-shelf` wherever this page says `~/cat-shelf/start.sh`, and `cat-s
     sudo apt install git python3-pygame
     git clone https://github.com/danvollans/cat-shelf.git ~/cat-shelf
 
+The first start then downloads the pictures of the cats and the goblin, about 330 MB.
+
 A Pi with 512 MB of memory, such as the Zero 2 W, should play a [looping video](wiki/looping-videos.md) instead.
 
 ## Set up, once
@@ -75,7 +77,7 @@ See [Desktop widget](wiki/desktop-widget.md).
 ## Credit
 
 The cat is a bought 3D model that is licensed separately. The model is not included and may not be passed on;
-only the finished pictures are here, for this project. The goblin is based on
+only the finished pictures are, for this project. The goblin is based on
 ["Goblin Backstabber-male"](https://sketchfab.com/3d-models/goblin-backstabber-male-19bb180a0dd3486da3a10446faca52de)
 by milakpro on Sketchfab, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), with changes.
 [Credits](wiki/credits.md) lists them.

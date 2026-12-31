@@ -17,6 +17,12 @@ pause
 exit /b 1
 
 :start
+.venv\Scripts\python.exe get_pictures.py && goto cat
+echo The pictures could not be downloaded. The reason is above.
+pause
+exit /b 1
+
+:cat
 start "" .venv\Scripts\pythonw.exe widget.py %*
 echo The cat is on. Its menu is the cat's head next to the clock; it may be behind the ^^ arrow.
 echo Next time, open Cat Shelf from the Start menu.

@@ -4,7 +4,7 @@ name: Check the poster
 on:
   push:
     branches: [main]
-    paths: &paths [voice.py, poster/**, "cat_clips*/**", "goblin_clips/**", .github/workflows/check-poster.yml]
+    paths: &paths [voice.py, poster/**, pictures.json, get_pictures.py, .github/workflows/check-poster.yml]
   pull_request:
     paths: *paths
 

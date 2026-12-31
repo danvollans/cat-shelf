@@ -7,6 +7,7 @@ python=.venv/bin/python
 [[ -x $python ]] || python3 -m venv .venv || { echo "Python 3 is missing. Get it at https://www.python.org/downloads/" >&2; exit 1; }
 $python -c 'import pygame' 2>/dev/null || $python -m pip install pygame-ce
 $python -c 'import PySide6.QtWidgets' 2>/dev/null || $python -m pip install PySide6-Essentials
+$python get_pictures.py
 nohup $python -u widget.py "$@" >widget.log 2>&1 </dev/null &
 sleep 3
 kill -0 $! 2>/dev/null || { cat widget.log; wait $!; exit; }     # it was there already, or could not start

@@ -9,7 +9,7 @@ on:
         description: Version to publish, such as 1.0.0. Empty only builds and checks.
         default: ""
   pull_request:
-    paths: [release/**, .github/workflows/release.yml, "*.py", start.sh, voice_setup.sh]
+    paths: [release/**, .github/workflows/release.yml, "*.py", start.sh, voice_setup.sh, pictures.json]
 
 permissions:
   contents: read
@@ -31,11 +31,11 @@ jobs:
         id: cache
         with:
           path: build/pictures
-          key: pictures-${{ hashFiles('*_clips*/**', 'shelf/**', 'release/pack_pictures.py', 'release/get_models.sh', 'voice.py') }}
+          key: pictures-${{ hashFiles('pictures.json', 'shelf/**', 'get_pictures.py', 'release/get_models.sh', 'voice.py') }}
       - if: steps.cache.outputs.cache-hit != 'true'
         run: |
-          pip install pillow
-          python3 release/pack_pictures.py build/pictures
+          python3 get_pictures.py
+          mkdir -p build/pictures && mv pictures build/pictures/ && cp -r shelf build/pictures/
           release/get_models.sh build/pictures/voice
       - uses: actions/upload-artifact@v4
         with:

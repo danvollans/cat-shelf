@@ -37,6 +37,7 @@ from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QPushButton, QSystemTrayIcon, QWidget
 
 import cat_shelf
+import get_pictures
 import voice
 import widget_app
 
@@ -451,7 +452,7 @@ class App(QApplication):
 class Widget:
     def __init__(self, app, settings, save=True):
         self.app, self.settings, self.save_them = app, settings, save
-        self.overlay = self.arranger = self.ears = self.ears_for = self.installing = None
+        self.overlay = self.arranger = self.ears = self.ears_for = self.installing = self.fetching = None
         self.frames, self.frames_from, self.busy, self.again = None, None, False, False
         self.tray = QSystemTrayIcon(tray_icon())
         self.tray.setToolTip("Cat widget")
@@ -583,8 +584,10 @@ class Widget:
         if self.busy:                                   # still reading the pictures for the settings before these
             self.again = True
             return
-        if self.arranger:
+        if self.arranger or self.fetching:
             return
+        if get_pictures.missing():
+            return self.fetch()
         self.busy = True
         try:
             self.put_away()
@@ -594,6 +597,27 @@ class Widget:
         if self.again:
             self.again = False
             self.rebuild()
+
+    def fetch(self):
+        """After an update there may be new pictures to download. The cat comes when they are here."""
+        self.put_away()
+        self.fetching = get_pictures.InBackground()
+        self.tray.showMessage("Cat Shelf", f"Getting the pictures of the cat, once: {get_pictures.wanted()['bytes'] / 1e6:.0f} MB. "
+                              "It comes when they are here.")
+        self.waiting = QTimer()
+        self.waiting.timeout.connect(self.fetched)
+        self.waiting.start(500)
+
+    def fetched(self):
+        if not self.fetching.done:
+            return self.tray.setToolTip(f"Cat widget: getting the pictures, {self.fetching.part:.0%}")
+        self.waiting.stop()
+        problem, self.fetching = self.fetching.problem, None
+        self.tray.setToolTip("Cat widget")
+        if problem:
+            print(problem)
+            return self.tell(f"{problem}\n\nCheck the internet connection, then quit the cat in its menu and start it again.")
+        self.rebuild()
 
     def put_away(self):
         self.timer.stop()
@@ -739,6 +763,9 @@ class Widget:
 
     def close(self):
         self.timer.stop()
+        if self.fetching:
+            self.waiting.stop()
+            self.fetching.stop()
         if self.ears:
             self.ears.close()
         if self.installing:
