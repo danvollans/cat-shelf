@@ -32,6 +32,8 @@ Does only part of the picture land on the wall? That's fine, see [`--partial`](o
 
 ## 2. Install
 
+The easiest way is the package from [Downloads](downloads.md). Its command is `cat-shelf`: type that where these pages say `~/cat-shelf/start.sh`. To use a copy from Git instead, which is what the steps below do:
+
 In a terminal on the Pi:
 
 ```bash
