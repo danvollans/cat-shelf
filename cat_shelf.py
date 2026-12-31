@@ -247,6 +247,7 @@ class Cat:
              "toss", "stab", "stand_up"}
     called = listening = False      # its name was heard; it is now waiting for a command
     patience = settle = 0.0         # seconds left to say a command, and to correct one
+    seconds = 6                     # how long it waits for a command
     wish = None                     # the command it will follow
     rested = False                  # had a long sleep: skip the next nap
     resting, mood = False, None     # told to rest until it is woken, and what is drawn over its head then
@@ -510,9 +511,12 @@ class Cat:
                 wish = self.wish
                 self.called, self.listening, self.wish = False, False, None
                 if wish:
-                    yield from getattr(self, "do_" + wish)()
+                    yield from self.do(wish)
             except Called:
                 pass
+
+    def do(self, action):
+        yield from getattr(self, "do_" + action)()
 
     def do_rest(self):
         """Sleep for as long as it takes."""
@@ -1052,6 +1056,60 @@ class Goblin(Cat):
             yield from self.play("toss", [0])
 
 
+# ---- a new character ---------------------------------------------------------
+class Newcomer(Cat):
+    """Where a new character starts: it stands on a shelf, and each command plays the clip of the same name.
+
+    So a move can be tried as soon as it is drawn. A move that needs more than its pictures, such as going to another
+    shelf, gets a method do_NAME in a class of its own. See wiki/new-character.md.
+    """
+    HURRY = {"idle"}
+    UNSURE = {}
+    actions = ()                                        # what it can be told to do
+
+    def __init__(self, shelves, size, frames, on_screen=lambda x, y: True, ball=None):
+        self.shelves, self.size, self.frames, self.on_screen = shelves, size, frames, on_screen
+        self.unit = size / frames.meta["body"]
+        self.ball = None
+        self.shelf, self.u, self.right, self.tilt = 0, 0.5, True, 0.0
+        self.x, self.y = self.on_shelf(0, 0.5)
+        self.still = "idle" if "idle" in frames.count else next(iter(frames.count))
+        self.frame, self.left = (self.still, 0, False), 0.0
+        self.sitting, self.go_home, self.is_home = False, False, False
+        self.life = self.live()
+        next(self.life)
+
+    def own(self, action):
+        """The method for this action, unless it is one of the cat's."""
+        return next((getattr(self, "do_" + action) for c in type(self).__mro__[:type(self).__mro__.index(Newcomer) + 1]
+                     if "do_" + action in vars(c)), None)
+
+    def can(self):
+        return {a for a in self.actions if a in self.frames.count or self.own(a)}
+
+    def do(self, action):
+        yield from (self.own(action) or (lambda: self.play(action)))()
+
+    def attend(self):
+        yield from ()
+
+    def idle(self, n):
+        """Stand there: one picture for each n. Without an idle clip it holds the first picture it has."""
+        yield from self.play(self.still, [n % self.frames.count[self.still] if self.still == "idle" else 0])
+
+    def live(self):
+        yield
+        while True:
+            try:
+                for n in range(self.frames.count[self.still]):
+                    if self.still != "idle":
+                        self.check()
+                    yield from self.idle(n)
+                self.check()
+            except Called:
+                yield from self.answer()
+
+
 # ---- app ------------------------------------------------------------------
 class App:
     HELP = {
@@ -1254,12 +1312,16 @@ class App:
 
         if self.frames.meta.get("kind") == "goblin":
             ball = None                                     # he brings a knife, not a ball of yarn
-            self.cat = Goblin(shelves, size, self.frames) if shelves else None
-        else:
-            self.cat = Cat(shelves, size, self.frames, seen, ball) if shelves else None
+        self.cat = self.character(shelves, size, seen, ball) if shelves else None
         if ball and not self.layout and self.cat:           # the handle sticks to its shelf
             x, y = mat_apply(self.to_screen, *self.cat.on_shelf(*self.cat.ball[:2]))
             self.data["ball"]["pos"][:] = x / self.w, y / self.h
+
+    def character(self, shelves, size, seen, ball):
+        """Who lives on these shelves. tryout.py puts a new character here."""
+        if self.frames.meta.get("kind") == "goblin":
+            return Goblin(shelves, size, self.frames)
+        return Cat(shelves, size, self.frames, seen, ball)
 
     def local(self, x, y):
         """Picture scale and lean of the wall around one spot."""

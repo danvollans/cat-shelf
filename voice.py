@@ -78,6 +78,15 @@ MISHEARD = {
 COMMANDS = {"normal": {**CAT, **ALL}, "cartoon": {**CAT, **ALL}, "goblin": {**ALL, **GOBLIN}}
 
 
+def add(folder):
+    """A new character that is still being made, from its character.json: tryout.py. Returns its mode."""
+    about = json.loads((Path(folder) / "character.json").read_text(encoding="utf-8"))
+    mode = about["mode"]
+    DEFAULTS[mode] = about["name"]
+    COMMANDS[mode] = {**about["commands"], **ALL}
+    return mode
+
+
 def settings(path=CONFIG):
     """The names and the rest from voice.json. Raises ValueError with a message for people."""
     out = dict(DEFAULTS)
@@ -390,11 +399,12 @@ def follow():
 class Ears:
     """The listening program, seen from cat_shelf.py."""
 
-    def __init__(self, mode):
+    def __init__(self, mode, draft=None):
         self.heard, self.lock = [], threading.Lock()
         self.silent = False                     # the microphone gives no sound at all
         self.program = subprocess.Popen(
-            [*([sys.executable, "--listen"] if PACKED else [sys.executable, "-u", str(HERE / "voice.py")]), "--mode", mode, "--follow"],
+            [*([sys.executable, "--listen"] if PACKED else [sys.executable, "-u", str(HERE / "voice.py")]), "--mode", mode, "--follow",
+             *(["--draft", str(draft)] if draft else [])],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, encoding="utf-8", errors="replace",
             env={**os.environ, "PYTHONIOENCODING": "utf-8"},
             creationflags=subprocess.CREATE_NO_WINDOW if WINDOWS else 0)
@@ -461,10 +471,15 @@ def install():
 
 def main():
     ap = argparse.ArgumentParser(description="Try the microphone: prints the names and commands it hears.")
-    ap.add_argument("--mode", choices=COMMANDS, default="normal", help="whose name and commands to listen for")
+    ap.add_argument("--mode", default="normal", help=f"whose name and commands to listen for: {', '.join(COMMANDS)}")
+    ap.add_argument("--draft", help="folder of a new character that is still being made; see tryout.py")
     ap.add_argument("--install", action="store_true", help="download what is needed; voice_setup.sh does this for you")
     ap.add_argument("--follow", action="store_true", help=argparse.SUPPRESS)       # started by another program
     args = ap.parse_args()
+    if args.draft:
+        args.mode = add(args.draft)
+    if args.mode not in COMMANDS:
+        ap.error(f"--mode must be one of {', '.join(COMMANDS)}")
     if args.install:
         try:
             return install()
