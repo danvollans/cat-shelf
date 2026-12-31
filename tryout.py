@@ -8,24 +8,21 @@ Drag a .character file onto the window to add what is in it. A file may hold one
 those moves and leaves the others. Everything is kept in drafts/NAME/, and the window starts over when that changes.
 The other characters are not needed for this, and nothing here touches them.
 
-    python3 tryout.py --pack DIR [--only stab,walk]     make a .character file from a folder; see wiki/new-character.md
+To make such a file: python3 characters.py pack DIR. To give the finished character to the program itself:
+python3 characters.py add FILE.character. See wiki/new-character.md.
 """
 import argparse
-import importlib.util
 import json
 import os
-import re
-import shutil
 import sys
-import tempfile
 import traceback
-import zipfile
 from pathlib import Path
 
 os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 import pygame
 
 import cat_shelf
+import characters
 import voice
 
 DRAFTS = cat_shelf.DATA / "drafts"
@@ -34,90 +31,12 @@ KEYS = "1234567890"
 INK, DIM, HOT, PAPER = (235, 232, 240), (150, 145, 160), (255, 190, 90), (38, 35, 44)
 
 
-# ---- .character files -------------------------------------------------------
-def about(folder):
-    """What character.json says. Raises ValueError with a message for people."""
-    try:
-        out = json.loads((folder / "character.json").read_text(encoding="utf-8"))
-        assert re.fullmatch("[a-z][a-z0-9_]*", out["mode"]) and voice.plain(out["name"])
-        assert all(re.fullmatch("[a-z][a-z0-9_]*", k) and isinstance(v, list) and v and all(isinstance(p, str) and voice.plain(p) for p in v)
-                   for k, v in out["commands"].items())
-    except (OSError, ValueError, KeyError, TypeError, AttributeError, AssertionError) as e:
-        raise ValueError(f"character.json is missing or has a mistake {e}".rstrip()) from None
-    return out
-
-
-def take(file):
-    """Add a .character file to its draft. Returns the draft's folder. Raises ValueError if it does not fit."""
-    DRAFTS.mkdir(exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=DRAFTS, prefix=".") as new:
-        new = Path(new)
-        try:
-            with zipfile.ZipFile(file) as z:
-                z.extractall(new)
-        except (OSError, zipfile.BadZipFile):
-            raise ValueError(f"{Path(file).name} is not a .character file") from None
-        draft = DRAFTS / about(new)["mode"]
-        if (new / "clips.json").exists():
-            meta = json.loads((new / "clips.json").read_text(encoding="utf-8"))
-            for clip in meta["clips"].values():
-                for frame in clip:
-                    if Path(frame["file"]).name != frame["file"] or not (new / frame["file"]).is_file():
-                        raise ValueError(f"{Path(file).name} lacks the picture {frame['file']}")
-            if (draft / "clips.json").exists():
-                old = json.loads((draft / "clips.json").read_text(encoding="utf-8"))
-                if old["units_per_px"] == meta["units_per_px"]:
-                    meta = {**old, **meta, "clips": {**old["clips"], **meta["clips"]}}
-                elif set(old["clips"]) - set(meta["clips"]):
-                    raise ValueError("these pictures have another size than the draft's: all moves are needed at once")
-            (new / "clips.json").write_text(json.dumps(meta), encoding="utf-8")
-        elif not (draft / "clips.json").exists():
-            raise ValueError(f"{Path(file).name} has no pictures, and there is no draft yet to add it to")
-        draft.mkdir(exist_ok=True)
-        for f in sorted(new.iterdir(), key=lambda f: f.name == "clips.json"):       # the list of pictures comes last
-            if f.is_file():
-                shutil.move(f, draft / f.name)
-    used = {e["file"] for clip in json.loads((draft / "clips.json").read_text(encoding="utf-8"))["clips"].values() for e in clip}
-    for f in draft.iterdir():
-        if f.suffix in (".png", ".webp") and f.name not in used:
-            f.unlink()
-    return draft
-
-
-def pack(folder, only, out):
-    """Make a .character file: the moves in `only`, or all."""
-    who, meta = about(folder), json.loads((folder / "clips.json").read_text(encoding="utf-8"))
-    lost = set(only or ()) - set(meta["clips"])
-    if lost:
-        raise ValueError(f"no such move: {', '.join(sorted(lost))}")
-    meta["clips"] = {k: v for k, v in meta["clips"].items() if not only or k in only}
-    out = out or Path(f"{who['mode']}.character")
-    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
-        z.writestr("clips.json", json.dumps(meta))
-        for f in ["character.json", "character.py", *sorted({e["file"] for v in meta["clips"].values() for e in v})]:
-            if (folder / f).exists():
-                z.write(folder / f, f)
-    print(f"{out}: {', '.join(meta['clips'])}, {out.stat().st_size / 1e6:.1f} MB")
-
-
 # ---- the window -------------------------------------------------------------
-def behaviour(folder, actions):
-    """The class in character.py, or the plain one that plays a clip for each command."""
-    kind = cat_shelf.Newcomer
-    if (folder / "character.py").exists():
-        spec = importlib.util.spec_from_file_location("character", folder / "character.py")
-        module = importlib.util.module_from_spec(spec)
-        sys.dont_write_bytecode = True                  # an old copy must never stand in for a new file
-        spec.loader.exec_module(module)
-        kind = module.Character
-    return type("Draft", (kind,), {"actions": actions})
-
-
 class Stage(cat_shelf.App):
     """cat_shelf's picture with a new character in it."""
 
     def __init__(self, screen, folder, shelves):
-        self.kind = behaviour(folder, tuple(about(folder)["commands"]))
+        self.kind = characters.behaviour(folder, strict=True)
         self.doing = None
         super().__init__(screen, config=DRAFTS / "no-setup.json", frames=cat_shelf.Frames(folder), project=shelves)
 
@@ -171,7 +90,7 @@ class Window:
         if self.draft:
             self.stamp = self.state()
             try:
-                who = about(self.draft)
+                who = characters.about(self.draft)
                 self.actions = list(who["commands"])
                 self.stage = Stage(self.screen.subsurface((0, 0, *SIZE)), self.draft, self.shelves)
                 self.note = f'Say "hey {who["name"]}", and then a command' if self.listen(who) else self.note
@@ -206,7 +125,7 @@ class Window:
 
     def drop(self, file):
         try:
-            self.draft = take(file)
+            self.draft = characters.take(file, DRAFTS)
         except Exception as e:
             self.note = f"Not added: {e}"
             print(self.note, file=sys.stderr)
@@ -232,7 +151,7 @@ class Window:
             self.start()
         elif key == "v" and self.stage:
             self.wanted = not self.wanted
-            if self.listen(about(self.draft)):
+            if self.listen(characters.about(self.draft)):
                 self.note = "Voice is on"
 
     def strip(self):
@@ -311,18 +230,13 @@ class Window:
 def main():
     ap = argparse.ArgumentParser(description="Try a new character in a window while it is still being made.")
     ap.add_argument("file", nargs="?", help="a .character file, or the name of a draft (default: the last one)")
-    ap.add_argument("--pack", metavar="DIR", type=Path, help="make a .character file from a folder with a character in it")
-    ap.add_argument("--only", help="with --pack: only these moves, such as walk,jump")
-    ap.add_argument("--out", type=Path, help="with --pack: the file to make")
     args = ap.parse_args()
     try:
-        if args.pack:
-            return pack(args.pack, args.only.split(",") if args.only else None, args.out)
         last = DRAFTS / "last.txt"
         if args.file and (DRAFTS / args.file / "clips.json").exists():
             draft = DRAFTS / args.file
         elif args.file:
-            draft = take(args.file)
+            draft = characters.take(args.file, DRAFTS)
         else:
             draft = DRAFTS / last.read_text().strip() if last.exists() else None
             draft = draft if draft and (draft / "clips.json").exists() else None

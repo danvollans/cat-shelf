@@ -19,6 +19,8 @@ import threading
 import time
 from pathlib import Path
 
+import characters
+
 HERE = Path(__file__).resolve().parent
 DATA = Path(os.environ.get("CAT_SHELF_DATA") or HERE)       # as in cat_shelf.py
 CONFIG = DATA / "voice.json"
@@ -79,16 +81,23 @@ COMMANDS = {"normal": {**CAT, **ALL}, "cartoon": {**CAT, **ALL}, "goblin": {**AL
 
 
 def add(folder):
-    """A new character that is still being made, from its character.json: tryout.py. Returns its mode."""
-    about = json.loads((Path(folder) / "character.json").read_text(encoding="utf-8"))
+    """A character from a module, by its character.json. Returns its mode."""
+    about = characters.about(Path(folder))
     mode = about["mode"]
     DEFAULTS[mode] = about["name"]
     COMMANDS[mode] = {**about["commands"], **ALL}
     return mode
 
 
+def modules():
+    """Get to know the characters in the folder characters/."""
+    for folder in characters.find().values():
+        add(folder)
+
+
 def settings(path=CONFIG):
     """The names and the rest from voice.json. Raises ValueError with a message for people."""
+    modules()
     out = dict(DEFAULTS)
     if path.exists():
         try:
@@ -471,6 +480,7 @@ def install():
 
 def main():
     ap = argparse.ArgumentParser(description="Try the microphone: prints the names and commands it hears.")
+    modules()
     ap.add_argument("--mode", default="normal", help=f"whose name and commands to listen for: {', '.join(COMMANDS)}")
     ap.add_argument("--draft", help="folder of a new character that is still being made; see tryout.py")
     ap.add_argument("--install", action="store_true", help="download what is needed; voice_setup.sh does this for you")

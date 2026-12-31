@@ -37,6 +37,7 @@ from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QPushButton, QSystemTrayIcon, QWidget
 
 import cat_shelf
+import characters
 import get_pictures
 import voice
 import widget_app
@@ -69,7 +70,7 @@ def load(path=CONFIG):
         return out
     number = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
     shelf = lambda v: isinstance(v, list) and len(v) == 3 and all(map(number, v)) and v[2] >= SHORTEST
-    good = {"character": lambda v: v in tuple(CHARACTERS), "shelves": lambda v: v in (1, 2) and number(v),
+    good = {"character": lambda v: v in tuple(everyone()), "shelves": lambda v: v in (1, 2) and number(v),
             "size": lambda v: number(v) and LEAST <= v <= MOST, "screen": lambda v: isinstance(v, str),
             "one": lambda v: isinstance(v, list) and len(v) == 1 and all(map(shelf, v)),
             "two": lambda v: isinstance(v, list) and len(v) == 2 and all(map(shelf, v))}
@@ -80,6 +81,11 @@ def load(path=CONFIG):
             else:
                 print(f"{path.name}: {key} makes no sense, so the usual one is used")
     return out
+
+
+def everyone():
+    """Who can be shown, with their names for the menu: the program's own, and the modules in characters/."""
+    return {**CHARACTERS, **{mode: characters.title(folder) for mode, folder in characters.find().items()}}
 
 
 def places(settings, area):
@@ -507,7 +513,7 @@ class Widget:
             for text, on, do in items:
                 choice(sub, text, on, lambda _, do=do: do(), group=group)
         submenu("Character", [(name, s["character"] == key, lambda key=key: self.change(character=key))
-                              for key, name in CHARACTERS.items()])
+                              for key, name in everyone().items()])
         submenu("Shelves", [("One", s["shelves"] == 1, lambda: self.change(shelves=1)),
                             ("Two", s["shelves"] == 2, lambda: self.change(shelves=2))])
         submenu("Size", [(name, abs(s["size"] - size) < 0.005, lambda size=size: self.change(size=size))
@@ -516,7 +522,7 @@ class Widget:
             submenu("Screen", [(x.name(), x is self.screen(), lambda x=x: self.change(screen=x.name())) for x in self.app.screens()])
         menu.addAction("Move the shelves...").triggered.connect(self.arrange)
         menu.addSeparator()
-        cat = s["character"] != "goblin"
+        cat = s["character"] in cat_shelf.WHITE
         choice(menu, "Inverted (white cat)", s["inverted"], lambda on: self.change(inverted=on), cat)
         choice(menu, "Yarn", s["yarn"], lambda on: self.change(yarn=on), cat)
         text = "Voice control (installing...)" if self.installing else "Voice control"
@@ -586,7 +592,7 @@ class Widget:
             return
         if self.arranger or self.fetching:
             return
-        if get_pictures.missing():
+        if self.settings["character"] in cat_shelf.MODES and get_pictures.missing():
             return self.fetch()
         self.busy = True
         try:
@@ -631,7 +637,10 @@ class Widget:
         if not screen:
             return
         self.watch(screen)
-        folder = cat_shelf.MODES[s["character"]]
+        modules = characters.find()
+        if s["character"] not in cat_shelf.MODES and s["character"] not in modules:        # taken away since
+            return self.change(character="normal")
+        folder = {**cat_shelf.MODES, **modules}[s["character"]]
         if s["inverted"]:                               # only the cat: never what is behind it, and never the goblin
             folder = cat_shelf.WHITE.get(s["character"], folder)
         area = screen.availableGeometry()
@@ -775,7 +784,7 @@ class Widget:
 
 def main():
     ap = argparse.ArgumentParser(description="The cat as a desktop widget. What you choose here is kept, as in its menu.")
-    ap.add_argument("--mode", choices=CHARACTERS, help="who to show")
+    ap.add_argument("--mode", choices=everyone(), help="who to show")
     ap.add_argument("--shelves", type=int, choices=(1, 2), help="how many shelves")
     ap.add_argument("--look", choices=("normal", "inverted"), help="inverted: a white cat")
     ap.add_argument("--voice", choices=("on", "off"), help='listen for "hey cat" and a command')

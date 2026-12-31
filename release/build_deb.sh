@@ -13,7 +13,7 @@ app=$root/usr/share/cat-shelf
 
 install -d "$root/DEBIAN" "$app"
 cp -r "$pictures/." "$app/"
-install -m 644 cat_shelf.py get_pictures.py pictures.json voice.py voice_example.json shelves_example.json "$app/"
+install -m 644 cat_shelf.py characters.py get_pictures.py pictures.json voice.py voice_example.json shelves_example.json "$app/"
 install -m 755 start.sh voice_setup.sh "$app/"
 install -D -m 755 release/debian/cat-shelf "$root/usr/bin/cat-shelf"
 install -D -m 644 release/debian/cat-shelf.desktop "$root/usr/share/applications/cat-shelf.desktop"

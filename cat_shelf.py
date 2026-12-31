@@ -28,8 +28,10 @@ from pathlib import Path
 
 import pygame
 
+import characters
 import get_pictures
 
+sys.modules.setdefault("cat_shelf", sys.modules[__name__])       # so that a module's "import cat_shelf" gets this very program
 HERE = Path(__file__).resolve().parent
 DATA = Path(os.environ.get("CAT_SHELF_DATA") or HERE)       # your own setup; elsewhere when this is an installed package
 CONFIG = DATA / "shelves.json"
@@ -1318,7 +1320,9 @@ class App:
             self.data["ball"]["pos"][:] = x / self.w, y / self.h
 
     def character(self, shelves, size, seen, ball):
-        """Who lives on these shelves. tryout.py puts a new character here."""
+        """Who lives on these shelves."""
+        if (self.frames.folder / "character.json").exists():
+            return characters.behaviour(self.frames.folder)(shelves, size, self.frames, seen)
         if self.frames.meta.get("kind") == "goblin":
             return Goblin(shelves, size, self.frames)
         return Cat(shelves, size, self.frames, seen, ball)
@@ -1958,7 +1962,9 @@ def record(app, path, seconds, mock, fps=FPS):
 def main():
     ap = argparse.ArgumentParser(description="Projection-map a cat onto real shelves.")
     ap.add_argument("--setup", action="store_true", help="line the picture up with your shelves first; needs a keyboard and mouse")
-    ap.add_argument("--mode", choices=MODES, default="normal", help="who to show: the normal cat, a cartoon cat or a goblin (default: normal)")
+    modules = characters.find(quiet=False)
+    ap.add_argument("--mode", choices=[*MODES, *modules], default="normal",
+                    help="who to show: the normal cat, a cartoon cat, a goblin, or a module from characters/ (default: normal)")
     ap.add_argument("--shelves", choices=("real", "project"), default="real",
                     help="real: your wall has shelves; project: draw them too, where the setup has them (default: real)")
     ap.add_argument("--look", choices=("normal", "inverted"), default="normal",
@@ -1996,7 +2002,7 @@ def main():
             if own.exists() and Path(sys.prefix).resolve() != own.parent.parent.resolve():
                 os.execv(own, [str(own), "-u", *sys.argv])
             ap.error(voice.missing())
-    folder = MODES[args.mode]
+    folder = {**MODES, **modules}[args.mode]
     if args.look == "inverted":                             # the goblin keeps his own colours
         folder = WHITE.get(args.mode, folder)
     config = part_config(args.partial, percent) if args.partial else CONFIG
@@ -2005,9 +2011,10 @@ def main():
     layout = Layout(args.layout, (1 if percent <= 40 else 2) if args.partial else None) if args.layout else None
     for note in layout.notes() if layout else []:
         print("Note:", note)
-    if layout and args.yarn == "on" and args.mode != "goblin" and not layout.ball:
+    if layout and args.yarn == "on" and args.mode in WHITE and not layout.ball:
         print("Note: no yarn, because", args.layout, "has no ball on a shelf in use.")
-    get_pictures.main()                    # the first time, and when they have changed
+    if args.mode in MODES:                 # a module has its own
+        get_pictures.main()                # the first time, and when they have changed
     pygame.display.init()                  # only what is needed: no sound setup
     pygame.font.init()
     pygame.key.set_repeat(300, 40)

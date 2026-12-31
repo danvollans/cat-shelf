@@ -4,7 +4,7 @@ name: Check the widget
 on:
   push:
     branches: [main]
-    paths: &paths [widget*, voice.py, cat_shelf.py, get_pictures.py, pictures.json, .github/workflows/check-widget.yml]
+    paths: &paths [widget*, voice.py, cat_shelf.py, characters.py, get_pictures.py, pictures.json, .github/workflows/check-widget.yml]
   pull_request:
     paths: *paths
 

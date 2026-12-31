@@ -35,6 +35,7 @@ voice-install.log
 # Downloads made by release/
 build/
 
-# New characters that are still being made: tryout.py
+# Characters from modules, and new ones that are still being made: characters.py and tryout.py
+/characters/
 /drafts/
 *.character

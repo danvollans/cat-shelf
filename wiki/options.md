@@ -11,7 +11,7 @@ All of these work with `python3 ~/cat-shelf/cat_shelf.py`. Those for playing als
 
 | Option | Values | Without it | What it does |
 | --- | --- | --- | --- |
-| `--mode` | `normal`, `cartoon`, `goblin` | `normal` | Who appears. See [Characters](characters.md). |
+| `--mode` | `normal`, `cartoon`, `goblin`, or a [module](new-character.md) | `normal` | Who appears. See [Characters](characters.md). |
 | `--shelves` | `real`, `project` | `real` | `project` draws wooden shelves where your setup has them, for a wall without any. See [below](#drawn-shelves). |
 | `--look` | `normal`, `inverted` | `normal` | `inverted` is for a dark room. See [below](#for-a-dark-room). |
 | `--yarn` | `on`, `off` | `off` | The cat also plays with a ball of yarn. With `--shelves project` the ball is drawn too. |
