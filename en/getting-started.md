@@ -42,7 +42,7 @@ sudo apt install git python3-pygame
 git clone https://github.com/danvollans/cat-shelf.git ~/cat-shelf
 ```
 
-The download is large (about 800 MB, and 1.5 GB once it is on the Pi), because it holds every picture of the cats and the goblin.
+This holds the program only. The first start downloads the pictures of the cats and the goblin, about 330 MB, from the project's [releases](https://github.com/danvollans/cat-shelf/releases). It needs about 700 MB of free space for a moment. To download them right away, run `python3 ~/cat-shelf/get_pictures.py`.
 
 ## 3. Start it
 
@@ -50,7 +50,7 @@ The download is large (about 800 MB, and 1.5 GB once it is on the Pi), because i
 python3 ~/cat-shelf/cat_shelf.py
 ```
 
-A bar shows while the pictures load. The cat then plays for as long as the program runs. **Esc** quits.
+The first time, it downloads the pictures and shows how far it is. After that, a bar shows while the pictures load. The cat then plays for as long as the program runs. **Esc** quits.
 
 The first time, the shelves are in their default places. If you use `--shelves project` you may like them there. To line them up with your own shelves, open setup, which needs the keyboard and mouse:
 
@@ -76,6 +76,8 @@ From now on you can start and stop everything over SSH:
 ```bash
 git -C ~/cat-shelf pull
 ```
+
+If the pictures have changed too, the next start downloads the new ones.
 
 Your own setup files (`shelves.json`, `my_shelves.json` and the ones for `--partial`) stay as they are.
 
