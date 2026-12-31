@@ -35,27 +35,32 @@ DEFAULTS = {"normal": "cat", "cartoon": "cat", "goblin": "goblin",      # what e
 # Some phrases are wrong on purpose: that is how the recognizer tends to spell the right ones.
 ALL = {
     "shutdown": ["shut down", "shutdown", "turn off"],
-    "startup": ["start up", "startup", "start it up", "start top", "stark up", "start", "turn on", "wake up"],
+    "startup": ["start up", "startup", "start it up", "start top", "stark up", "start", "turn on"],
+    "wakeup": ["wake up", "wake it up", "time to wake up"],         # from a long rest, and it brings the picture back too
 }
 CAT = {
     "jump": ["jump", "jump up", "jump down", "go jump"],
     "basket": ["basket", "in the basket", "into the basket", "go hide", "hide"],
     "scratch": ["scratch", "scratch the wall", "scratch it"],
     "stretch": ["stretch", "do a stretch", "big stretch"],
-    "nap": ["take a nap", "nap time", "go to sleep", "to sleep", "go to bed", "take an app", "take a nab"],
+    "nap": ["take a nap", "nap time", "go to sleep", "go to bed", "take an app", "take a nab"],
     "lick": ["lick your paw", "lick your paws", "clean your paw", "wash your paws", "lick", "like your paw", "lick your pa"],
+    "rest": ["sleep for a while", "for a while", "sleep for awhile", "sleep a while"],
     "sit": ["sit down", "sit", "stay"],
     "yarn": ["yarn", "play with the yarn", "play with the ball", "get the ball"],
 }
 GOBLIN = {
     "juggle": ["juggle", "juggle your knife", "jungle your knife", "throw your knife", "toss your knife",
                "sit down", "sit"],                  # that is how he juggles,
+    "rest": ["chill for a while", "for a while", "chill for awhile", "chill", "chill out"],
+    "wakeup": ["do something", "do some thing", "do anything", "something", "some thing", "do sum thing",
+               "to something", "do some", "due something"] + ALL["wakeup"],
     "stab": ["stab", "stab the air", "stab it", "attack", "fight"],
     "flip": ["backflip", "back flip", "do a flip", "flip"],
     "wheel": ["cartwheel", "cart wheel", "do a cartwheel"],
     "portal": ["portal", "open a portal", "magic portal", "go through the portal", "teleport"],
 }
-COMMANDS = {"normal": {**CAT, **ALL}, "cartoon": {**CAT, **ALL}, "goblin": {**GOBLIN, **ALL}}
+COMMANDS = {"normal": {**CAT, **ALL}, "cartoon": {**CAT, **ALL}, "goblin": {**ALL, **GOBLIN}}
 
 
 def settings(path=CONFIG):
