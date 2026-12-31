@@ -246,7 +246,9 @@ class Cat:
     wish = None                     # the command it will follow
     rested = False                  # had a long sleep: skip the next nap
     resting, mood = False, None     # told to rest until it is woken, and what is drawn over its head then
-    UNSURE = {"jump", "nap", "juggle"}      # may be the start of "jump into the basket" or "go to sleep for a while"
+    # These may be the start of a longer command, such as "jump into the basket", or a short word heard by mistake.
+    # A command that is not listed here, or has a higher number, takes their place.
+    UNSURE = {"sit": 0, "lick": 0, "jump": 1, "juggle": 1, "nap": 2, "stretch": 2}
 
     def __init__(self, shelves, size, frames, on_screen=lambda x, y: True, ball=None):
         """shelves: [((x,y),(x,y)), ...] left to right in wall units; size: body length;
@@ -453,7 +455,8 @@ class Cat:
 
     def command(self, action):
         """Someone said what to do. "Jump" gives way to the rest of "jump into the basket"."""
-        if self.called and action in self.can() and action != self.wish and (self.wish is None or self.wish in self.UNSURE):
+        if self.called and action in self.can() and (self.wish is None or
+                                                       self.UNSURE.get(action, 3) > self.UNSURE.get(self.wish, 3)):
             self.wish, self.settle = action, 1.3 if action in ("nap", "juggle") else 0.7
 
     def wake(self):
