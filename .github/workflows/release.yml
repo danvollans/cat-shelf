@@ -150,9 +150,6 @@ jobs:
             osascript -e 'tell application id "io.github.danvollans.catshelf" to quit' || true; sleep 5
           fi
           echo "after the end: [$(running)]"; [ -z "$(running)" ]
-      - name: TEMP
-        if: always()
-        run: python -c "import base64; b=base64.b64encode(open('pictures/widget.png','rb').read()).decode(); [print('PIC:'+b[k:k+4000]) for k in range(0,len(b),4000)]"
       - uses: actions/upload-artifact@v4
         with:
           name: app-${{ matrix.os }}
