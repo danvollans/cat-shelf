@@ -24,10 +24,14 @@ CONFIG = HERE / "voice.json"
 MODELS = HERE / "voice"
 BY_SOUND = MODELS / "sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20"                 # better at names, and from a distance
 BY_LETTER = MODELS / "sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01"         # better at some commands
+DOWNLOADS = "https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models"
+CHECKSUMS = {BY_SOUND: "68447f4fbc67e70eee3a93961f36e81e98f47aef73ce7e7ca00885c6cd3616a6",
+             BY_LETTER: "f170013b4716e41b62b9bfd809687c207cef798ef9bc6534d524e17af9b6561a"}
 RATE = 16000
 CHILD = 1.25                    # a child's voice is about this much higher than those the recognizer learned from
 CHUNK = RATE // 10
-LINUX = sys.platform.startswith("linux")       # records with arecord there, and with sounddevice on a Mac
+LINUX = sys.platform.startswith("linux")       # records with arecord there, and with sounddevice on a Mac or Windows
+MAC, WINDOWS = sys.platform == "darwin", sys.platform == "win32"
 USUAL = "the usual microphone"
 DEFAULTS = {"normal": "cat", "cartoon": "cat", "goblin": "goblin",      # what each of them is called
             "sounds_like": {},              # other spellings of a name: {"ziggy": ["ziggee"]}
@@ -290,7 +294,7 @@ class Hearing:
 
 
 def find_microphone():
-    """The first USB microphone, or else the first of any kind. On a Mac, the one chosen in its settings."""
+    """The first USB microphone, or else the first of any kind. On a Mac or Windows, the one chosen in its settings."""
     if not LINUX:
         import sounddevice
         try:
@@ -303,6 +307,10 @@ def find_microphone():
         return None
     card = next((c for c in cards if "usb" in " ".join(c).lower()), cards[0])
     return f"plughw:CARD={card[0]},DEV={card[2]}"
+
+
+ALLOW = " Allow it for the terminal app in System Settings > Privacy & Security > Microphone." if MAC else \
+    " Allow it for desktop apps in Settings > Privacy & security > Microphone." if WINDOWS else ""
 
 
 def say(word):
@@ -337,8 +345,8 @@ def meter(level, gain):
     print(f"\r  volume {db:4.0f} dB [{bar:<30}] made {gain:3.0f} times louder ", end="", flush=True)
 
 
-def listen(mode, parent=None):
-    """Print each word heard on a line of its own, for as long as the program that started this runs."""
+def listen(mode, trying=True):
+    """Print each word heard on a line of its own. Trying: a person reads it, so show how loud it is too."""
     import numpy as np
     config = settings()
     hearing, told, hint = Hearing(keywords(mode, config)), None, False
@@ -352,17 +360,14 @@ def listen(mode, parent=None):
         if microphone:
             silent = 0                      # chunks without any sound at all: a real microphone always has some noise
             for data in record(microphone):
-                if parent and os.getppid() != parent:
-                    return
                 sound = np.frombuffer(data, np.int16)
                 silent = 0 if sound.any() else silent + 1
                 if silent == 50 and not hint:
                     hint = True
-                    say("# only silence so far: is the microphone switched off?" + ("" if LINUX else
-                        " On a Mac, allow it for the terminal app in System Settings > Privacy & Security > Microphone."))
+                    say("# only silence so far: is the microphone switched off?" + ALLOW)
                 sound = sound.astype(np.float32) / 32768
                 words = hearing.feed(sound)
-                if not parent and sys.stdout.isatty():
+                if trying and sys.stdout.isatty():
                     peak = max(0.8 * peak, float(np.sqrt((sound ** 2).mean())))
                     meter(peak, hearing.loudness.gain)
                     if words:
@@ -372,8 +377,12 @@ def listen(mode, parent=None):
             told = None
             say("# the microphone stopped; trying again")
         time.sleep(3)                       # unplugged, or not there yet at power-on
-        if parent and os.getppid() != parent:
-            return
+
+
+def follow():
+    """Stop when the program that started this one ends, however it ends: its side of the pipe closes then."""
+    sys.stdin.buffer.read()
+    os._exit(0)
 
 
 class Ears:
@@ -382,8 +391,10 @@ class Ears:
     def __init__(self, mode):
         self.heard, self.lock = [], threading.Lock()
         self.program = subprocess.Popen(
-            [sys.executable, "-u", str(HERE / "voice.py"), "--mode", mode,
-             "--parent", str(os.getpid())], stdout=subprocess.PIPE, stdin=subprocess.DEVNULL, text=True)
+            [sys.executable, "-u", str(HERE / "voice.py"), "--mode", mode, "--follow"],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, encoding="utf-8", errors="replace",
+            env={**os.environ, "PYTHONIOENCODING": "utf-8"},
+            creationflags=subprocess.CREATE_NO_WINDOW if WINDOWS else 0)
         threading.Thread(target=self.read, daemon=True).start()
 
     def read(self):
@@ -407,34 +418,66 @@ class Ears:
 
 def missing():
     """What still has to be installed, in words, or None."""
+    how = f"{Path(sys.executable).with_name('python.exe')} {HERE / 'voice.py'} --install" if WINDOWS else HERE / "voice_setup.sh"
     from importlib.util import find_spec
     from shutil import which
     needed = ["sherpa_onnx", "sentencepiece", "numpy"] + ([] if LINUX else ["sounddevice"])
     if not all(find_spec(m) for m in needed) or not all((m / "tokens.txt").exists() for m in (BY_SOUND, BY_LETTER)):
-        return f"Voice control is not installed yet, or an update needs a new part. Run this once: {HERE / 'voice_setup.sh'}"
+        return f"Voice control is not installed yet, or an update needs a new part. Run this once: {how}"
     if LINUX and not which("arecord"):
         return "The recording program is missing. Install it with: sudo apt install -y alsa-utils"
+
+
+def install():
+    """Get the packages and the models. voice_setup.sh and the desktop widget run this."""
+    import hashlib
+    import tarfile
+    packages = ["sherpa-onnx>=1.12,<3", "sentencepiece", "numpy"] + ([] if LINUX else ["sounddevice"])
+    subprocess.run([sys.executable, "-m", "pip", "install", *packages], check=True)
+    MODELS.mkdir(exist_ok=True)
+    for model, checksum in CHECKSUMS.items():
+        if (model / "tokens.txt").exists():
+            continue
+        packed = MODELS / "model.tar.bz2"
+        try:                                # curl comes with Macs and Windows too, and knows their certificates
+            subprocess.run(["curl", "-fL", "--retry", "3", "-o", str(packed), f"{DOWNLOADS}/{model.name}.tar.bz2"], check=True)
+            if hashlib.sha256(packed.read_bytes()).hexdigest() != checksum:
+                raise SystemExit("The download is damaged. Please try again.")
+            with tarfile.open(packed) as tar:
+                tar.extractall(MODELS, **({"filter": "data"} if hasattr(tarfile, "data_filter") else {}))
+        finally:
+            packed.unlink(missing_ok=True)
+    if not CONFIG.exists():
+        CONFIG.write_text((HERE / "voice_example.json").read_text())
 
 
 def main():
     ap = argparse.ArgumentParser(description="Try the microphone: prints the names and commands it hears.")
     ap.add_argument("--mode", choices=COMMANDS, default="normal", help="whose name and commands to listen for")
-    ap.add_argument("--parent", type=int, help=argparse.SUPPRESS)
+    ap.add_argument("--install", action="store_true", help="download what is needed; voice_setup.sh does this for you")
+    ap.add_argument("--follow", action="store_true", help=argparse.SUPPRESS)       # started by another program
     args = ap.parse_args()
+    if args.install:
+        try:
+            return install()
+        except (OSError, subprocess.CalledProcessError) as e:
+            raise SystemExit(f"That did not work: {e}")
     try:
         name = plain(settings()[args.mode])
     except ValueError as e:
         raise SystemExit(str(e))
     if problem := missing():
         raise SystemExit(problem)
-    if args.parent:
-        os.nice(5)                          # the picture comes first
+    if args.follow:
+        threading.Thread(target=follow, daemon=True).start()
+        if not WINDOWS:
+            os.nice(5)                      # the picture comes first
     else:
         print(f'Say "hey {name}", and then one of these. Ctrl+C stops.')
         for action, phrases in COMMANDS[args.mode].items():
             print(f"  {action}: {', '.join(phrases)}")
     try:
-        listen(args.mode, args.parent)
+        listen(args.mode, trying=not args.follow)
     except (KeyboardInterrupt, BrokenPipeError):
         pass
 

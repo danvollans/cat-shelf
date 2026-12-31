@@ -1,0 +1,84 @@
+# Starts the desktop widget on a real Windows and a real Mac, and keeps a picture of the desktop with it.
+name: Check the widget
+
+on:
+  push:
+    branches: [main]
+    paths: &paths [widget.*, voice.py, cat_shelf.py, .github/workflows/check-widget.yml]
+  pull_request:
+    paths: *paths
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            /*.*
+            /shelf/
+            /cat_clips_cartoon/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Start it the way people do
+        run: |
+          mkdir pictures
+          if [ "$RUNNER_OS" = Windows ]; then
+            MSYS_NO_PATHCONV=1 cmd /c "widget.bat --mode cartoon --test pictures\\widget.png" || true
+          else
+            ./widget.command --mode cartoon --test pictures/widget.png
+          fi
+          for _ in $(seq 60); do [ -s pictures/widget.png ] && break; sleep 1; done
+          sleep 1
+          if [ "$RUNNER_OS" = Windows ]; then
+            powershell -Command 'Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $b = [Windows.Forms.SystemInformation]::VirtualScreen; $i = New-Object Drawing.Bitmap $b.Width, $b.Height; [Drawing.Graphics]::FromImage($i).CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size); $i.Save("pictures\desktop.png")'
+          else
+            screencapture -x pictures/desktop.png
+          fi
+          sleep 10
+          cat widget.log
+          grep '^test:' widget.log
+          ! grep Traceback widget.log
+      - name: Install voice control and let it hear a computer voice
+        run: |
+          python=$([ "$RUNNER_OS" = Windows ] && echo .venv/Scripts/python.exe || echo .venv/bin/python)
+          $python voice.py --install
+          if [ "$RUNNER_OS" = Windows ]; then
+            powershell -Command 'Add-Type -AssemblyName System.Speech; $s = New-Object Speech.Synthesis.SpeechSynthesizer; $f = New-Object Speech.AudioFormat.SpeechAudioFormatInfo 16000, Sixteen, Mono; $s.SetOutputToWaveFile("$pwd\hey.wav", $f); $s.Speak("hey cat, take a nap"); $s.Dispose()'
+          else
+            say -o hey.wav --file-format=WAVE --data-format=LEI16@16000 "hey cat, take a nap"
+          fi
+          $python - <<'END'
+          import time, wave
+          import numpy as np
+          import voice
+          print("missing:", voice.missing())
+          sound = np.frombuffer(wave.open("hey.wav").readframes(10**7), np.int16).astype(np.float32) / 32768
+          sound = np.concatenate([np.zeros(8000, np.float32), sound, np.zeros(16000, np.float32)])
+          ears = voice.Hearing(voice.keywords("cartoon", dict(voice.DEFAULTS)))
+          heard = [w for i in range(0, len(sound) - 1600, 1600) for w in ears.feed(sound[i:i + 1600])]
+          print("heard:", heard)
+          assert "wake" in heard and "nap" in heard
+          ears = voice.Ears("cartoon")          # there is no microphone here, but it must start, and stop with us
+          time.sleep(10)
+          assert ears.program.poll() is None
+          ears.close()
+          END
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures-${{ matrix.os }}
+          path: pictures/
