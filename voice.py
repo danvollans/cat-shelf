@@ -24,9 +24,12 @@ CONFIG = HERE / "voice.json"
 MODELS = HERE / "voice"
 BY_SOUND = MODELS / "sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20"                 # better at names, and from a distance
 BY_LETTER = MODELS / "sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01"         # better at some commands
+<<<<<<< HEAD
 DOWNLOADS = "https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models"
 CHECKSUMS = {BY_SOUND: "68447f4fbc67e70eee3a93961f36e81e98f47aef73ce7e7ca00885c6cd3616a6",
              BY_LETTER: "f170013b4716e41b62b9bfd809687c207cef798ef9bc6534d524e17af9b6561a"}
+=======
+>>>>>>> origin/main
 RATE = 16000
 CHILD = 1.25                    # a child's voice is about this much higher than those the recognizer learned from
 CHUNK = RATE // 10
@@ -345,8 +348,13 @@ def meter(level, gain):
     print(f"\r  volume {db:4.0f} dB [{bar:<30}] made {gain:3.0f} times louder ", end="", flush=True)
 
 
+<<<<<<< HEAD
 def listen(mode, trying=True):
     """Print each word heard on a line of its own. Trying: a person reads it, so show how loud it is too."""
+=======
+def listen(mode, parent=None):
+    """Print each word heard on a line of its own, for as long as the program that started this runs."""
+>>>>>>> origin/main
     import numpy as np
     config = settings()
     hearing, told, hint = Hearing(keywords(mode, config)), None, False
@@ -364,10 +372,18 @@ def listen(mode, trying=True):
                 silent = 0 if sound.any() else silent + 1
                 if silent == 50 and not hint:
                     hint = True
+<<<<<<< HEAD
                     say("# only silence so far: is the microphone switched off?" + ALLOW)
                 sound = sound.astype(np.float32) / 32768
                 words = hearing.feed(sound)
                 if trying and sys.stdout.isatty():
+=======
+                    say("# only silence so far: is the microphone switched off?" + ("" if LINUX else
+                        " On a Mac, allow it for the terminal app in System Settings > Privacy & Security > Microphone."))
+                sound = sound.astype(np.float32) / 32768
+                words = hearing.feed(sound)
+                if not parent and sys.stdout.isatty():
+>>>>>>> origin/main
                     peak = max(0.8 * peak, float(np.sqrt((sound ** 2).mean())))
                     meter(peak, hearing.loudness.gain)
                     if words:
@@ -423,7 +439,11 @@ def missing():
     from shutil import which
     needed = ["sherpa_onnx", "sentencepiece", "numpy"] + ([] if LINUX else ["sounddevice"])
     if not all(find_spec(m) for m in needed) or not all((m / "tokens.txt").exists() for m in (BY_SOUND, BY_LETTER)):
+<<<<<<< HEAD
         return f"Voice control is not installed yet, or an update needs a new part. Run this once: {how}"
+=======
+        return f"Voice control is not installed yet, or an update needs a new part. Run this once: {HERE / 'voice_setup.sh'}"
+>>>>>>> origin/main
     if LINUX and not which("arecord"):
         return "The recording program is missing. Install it with: sudo apt install -y alsa-utils"
 
