@@ -49,6 +49,8 @@ You can also say both in one go: "hey cat, scratch the wall". If it hears no com
 
 Every one of them comes after "hey" and the name. The phrases in bold are the ones to learn; the others do the same.
 
+To learn them by heart, [print them as a poster](poster.md).
+
 | The cats | Say | Or |
 | --- | --- | --- |
 | Jump to another shelf | **"jump"** | "jump up", "jump down" |

@@ -1,0 +1,27 @@
+{
+  "cat": [
+    {"action": "jump", "say": "jump", "picture": "fly_001", "with": "shelves"},
+    {"action": "basket", "say": "jump into the basket", "picture": "climb_138", "with": "basket"},
+    {"action": "scratch", "say": "scratch the wall", "picture": "scratch_049"},
+    {"action": "stretch", "say": "stretch", "picture": "stretch_044"},
+    {"action": "lick", "say": "lick your paw", "picture": "lick_029"},
+    {"action": "sit", "say": "sit down", "picture": "sit_000"},
+    {"action": "nap", "say": "take a nap", "note": "a short nap", "picture": "lie_down_139"},
+    {"action": "rest", "say": "sleep for a while", "note": "until you say wake up", "picture": "sleep_047", "with": "zzz", "color": "dark"},
+    {"action": "wakeup", "say": "wake up", "note": "ends the long sleep", "picture": "sit_035", "color": "sunny"},
+    {"action": "yarn", "say": "play with the yarn", "note": "only when the yarn is out", "picture": "yarn_087", "with": "yarn"},
+    {"action": "shutdown", "say": "shut down", "note": "the wall goes dark", "with": "screen", "color": "dark"},
+    {"action": "startup", "say": "start up", "note": "the picture comes back", "picture": "sit_023", "with": "screen", "color": "sunny"}
+  ],
+  "goblin": [
+    {"action": "juggle", "say": "juggle your knife", "picture": "toss_089"},
+    {"action": "stab", "say": "stab the air", "picture": "stab_070"},
+    {"action": "flip", "say": "do a backflip", "picture": "flip_028"},
+    {"action": "wheel", "say": "do a cartwheel", "picture": "wheel_029"},
+    {"action": "portal", "say": "open a portal", "picture": "cast_044", "with": "portal"},
+    {"action": "rest", "say": "chill for a while", "note": "until you say do something", "picture": "toss_035", "with": "scribble", "color": "dark"},
+    {"action": "wakeup", "say": "do something", "note": "he gets busy again", "picture": "wheel_007", "color": "sunny"},
+    {"action": "shutdown", "say": "shut down", "note": "the wall goes dark", "with": "screen", "color": "dark"},
+    {"action": "startup", "say": "start up", "note": "the picture comes back", "picture": "walk_005", "with": "screen", "color": "sunny"}
+  ]
+}
