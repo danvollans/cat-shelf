@@ -21,3 +21,8 @@ voice/
 # Posters: they carry your names
 poster/*.pdf
 poster/*.html
+
+# The desktop widget: its settings and messages
+widget.json
+widget.log
+voice-install.log
