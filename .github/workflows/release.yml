@@ -31,12 +31,13 @@ jobs:
         id: cache
         with:
           path: build/pictures
-          key: pictures-${{ hashFiles('pictures.json', 'shelf/**', 'get_pictures.py', 'release/get_models.sh', 'voice.py') }}
+          key: pictures-${{ hashFiles('pictures.json', 'shelf/**', 'get_pictures.py', 'release/get_models.sh', 'voice.py', 'release/modules.json', 'release/get_characters.py', 'characters.py') }}
       - if: steps.cache.outputs.cache-hit != 'true'
         run: |
           python3 get_pictures.py
           mkdir -p build/pictures && mv pictures build/pictures/ && cp -r shelf build/pictures/
           release/get_models.sh build/pictures/voice
+          python3 release/get_characters.py build/pictures/characters
       - uses: actions/upload-artifact@v4
         with:
           name: pictures
@@ -140,6 +141,13 @@ jobs:
           log "test picture"; grep -q '^test:' "$data/widget.log"; ls -l pictures
           grep '^Voice: ' "$data/widget.log"          # the listener started: it reports on the microphone
           sleep 4; echo "left behind: [$(running)]"; [ -z "$(running)" ]
+          for mode in $(python -c 'import json; print(*[m["name"] for m in json.load(open("release/modules.json"))])' | tr -d '\r'); do
+            rm "$data/widget.log"
+            "$app" --mode $mode --voice off --test pictures/$mode.png & sleep 14
+            if [ "$RUNNER_OS" = Windows ]; then wait; else wait $! || true; fi
+            log "the module $mode"; grep -q '^test:' "$data/widget.log"; ! grep 'does not work' "$data/widget.log"
+            sleep 4; [ -z "$(running)" ]
+          done
           log_in; sleep 20; first=$(running); echo "started: [$first]"; [ -n "$first" ]
           start_it; sleep 6; echo "opened again: [$(running)]"; [ "$first" = "$(running)" ]
           log "opened again"; grep -q 'The menu is on the screen: True' "$data/widget.log"

@@ -48,7 +48,7 @@ They are all in one menu: click the cat's head in the menu bar at the top of a M
 
 | In the menu | What it does |
 | --- | --- |
-| Character | Black cat, cartoon cat or goblin |
+| Character | Black cat, cartoon cat, goblin or a module. **Load a module...** adds one: see [Load a character module](modules.md). |
 | Shelves | One or two |
 | Size | Small, medium or large |
 | Screen | Which screen it is on, if you have more than one |
@@ -69,7 +69,7 @@ It remembers them in `widget.json`. You can also give them in a terminal, for ex
 | Option | Values |
 | --- | --- |
 | `--shelves` | `1`, `2` |
-| `--mode` | `normal`, `cartoon`, `goblin` |
+| `--mode` | `normal`, `cartoon`, `goblin`, or a [module](modules.md) |
 | `--look` | `normal`, `inverted` |
 | `--voice` | `on`, `off` |
 | `--yarn` | `on`, `off` |
