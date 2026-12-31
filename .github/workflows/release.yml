@@ -96,7 +96,7 @@ jobs:
           from pathlib import Path
           widget.app_icon(Path('build/cat.${{ runner.os == 'Windows' && 'ico' || 'icns' }}'))"
           pyinstaller --noconfirm release/app.spec
-          du -sh dist/*; du -am dist/*/ | sort -rn | head -40
+          du -sh dist/*
       - name: Pack it for Windows
         if: runner.os == 'Windows'
         run: |
