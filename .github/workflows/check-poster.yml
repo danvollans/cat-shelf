@@ -1,0 +1,19 @@
+# Fails when a voice command is missing on the poster, or a picture for it is gone.
+name: Check the poster
+
+on:
+  push:
+    branches: [main]
+    paths: &paths [voice.py, poster/**, "cat_clips*/**", "goblin_clips/**", .github/workflows/check-poster.yml]
+  pull_request:
+    paths: *paths
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 poster/make_poster.py --check
