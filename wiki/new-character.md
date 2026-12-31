@@ -101,4 +101,6 @@ python3 characters.py pack FOLDER --only dance    # one move
 
 ## When it is finished
 
-Make the file once more with full-size pictures, and give it to the program with `characters.py add`. The posters and the installers hold only the program's own characters.
+Make the file once more with full-size pictures, and give it to the program with `characters.py add`. Cat shelf does not have to be built again for a new module, or for a new version of one.
+
+A module is best kept in a repository of its own, which builds and publishes its `.character` file. The installers can bring finished modules along: [release/README.md](https://github.com/danvollans/cat-shelf/blob/main/release/README.md) says how. If you add your own copy of a module that came with the program, yours is the one that plays.

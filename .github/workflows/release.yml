@@ -31,12 +31,13 @@ jobs:
         id: cache
         with:
           path: build/pictures
-          key: pictures-${{ hashFiles('pictures.json', 'shelf/**', 'get_pictures.py', 'release/get_models.sh', 'voice.py') }}
+          key: pictures-${{ hashFiles('pictures.json', 'shelf/**', 'get_pictures.py', 'release/get_models.sh', 'voice.py', 'release/modules.json', 'release/get_characters.py', 'characters.py') }}
       - if: steps.cache.outputs.cache-hit != 'true'
         run: |
           python3 get_pictures.py
           mkdir -p build/pictures && mv pictures build/pictures/ && cp -r shelf build/pictures/
           release/get_models.sh build/pictures/voice
+          python3 release/get_characters.py build/pictures/characters
       - uses: actions/upload-artifact@v4
         with:
           name: pictures

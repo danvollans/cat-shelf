@@ -30,6 +30,9 @@ check "not an empty screen" "[[ \$(identify -format %k '$picture') -gt 500 ]]"
 check "still running" 'pgrep -f "cat_shelf[.]py" >/dev/null && ! grep Traceback ~/cat.log'
 check "stops" 'cat-shelf stop && ! pgrep -f "cat_shelf[.]py" >/dev/null'
 check "says how to get voice control" '! cat-shelf --voice on 2>&1 | tee ~/out; grep -q "cat-shelf voice-setup" ~/out'
+for mode in $(ls /usr/share/cat-shelf/characters 2>/dev/null); do
+    check "plays the module $mode" "cat-shelf --mode $mode && sleep 15 && pgrep -f 'cat_shelf[.]py' >/dev/null && ! grep -E 'Traceback|does not work' ~/cat.log && cat-shelf stop"
+done
 check "installs voice control" 'cat-shelf voice-setup >~/out 2>&1 || { cat ~/out; false; }; tail -1 ~/out'
 check "starts with voice control" 'cat-shelf --voice on --mode cartoon && sleep 15 && grep "Voice: .*microphone" ~/cat.log && ! grep Traceback ~/cat.log'
 check "stops again" 'cat-shelf stop'

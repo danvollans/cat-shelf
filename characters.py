@@ -25,6 +25,7 @@ from pathlib import Path
 
 DATA = Path(os.environ.get("CAT_SHELF_DATA") or Path(__file__).resolve().parent)       # as in cat_shelf.py
 HOME = DATA / "characters"
+SHIPPED = Path(__file__).resolve().parent / "characters"      # those that came with an installed program
 OWN = ("normal", "cartoon", "goblin")       # the program's own characters
 FORMAT = 1                                  # of the modules that this version understands
 
@@ -51,13 +52,17 @@ def about(folder):
 
 
 def find(quiet=True):
-    """The modules that can be played: {mode: folder}. One that has a mistake is left out."""
+    """The modules that can be played: {mode: folder}. One that has a mistake is left out.
+
+    Your own copy of a module goes before the one that came with the program."""
     out = {}
-    for folder in sorted(HOME.iterdir()) if HOME.is_dir() else ():
+    for folder in [f for home in dict.fromkeys((HOME, SHIPPED)) if home.is_dir() for f in sorted(home.iterdir())]:
         if not folder.is_dir() or folder.name.startswith("."):
             continue
         try:
             mode = about(folder)["mode"]
+            if mode in out and out[mode].parent != folder.parent:
+                continue
             if mode in out:
                 raise ValueError(f"{out[mode].name} has the same mode, {mode}")
             if not json.loads((folder / "clips.json").read_text(encoding="utf-8"))["clips"]:
@@ -116,8 +121,11 @@ def take(file, home=HOME):
         except (OSError, zipfile.BadZipFile):
             raise ValueError(f"{Path(file).name} is not a .character file") from None
         mode = about(new)["mode"]
+        shipped = find().get(mode) if home == HOME else None
         draft = next((d for d in home.iterdir() if d.is_dir() and d.name != new.name and (d / "character.json").exists()
                       and mode_of(d) == mode), home / mode)
+        if shipped and not draft.exists():              # a file may hold one move: the others come from the program's copy
+            shutil.copytree(shipped, draft)
         if (new / "clips.json").exists():
             meta = json.loads((new / "clips.json").read_text(encoding="utf-8"))
             for clip in meta["clips"].values():
@@ -180,6 +188,8 @@ def main():
             folder = find().get(args.name)
             if not folder:
                 raise ValueError(f"there is no module {args.name}")
+            if folder.parent != HOME:
+                raise ValueError(f"{args.name} came with the program and stays with it")
             if folder.is_symlink() or (folder / ".git").exists():
                 raise ValueError(f"{folder} is a Git copy or a link: remove it by hand, so that no work is lost")
             shutil.rmtree(folder)
