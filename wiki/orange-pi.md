@@ -42,6 +42,8 @@ If it doesn't say "screen OK", see the table at the end.
 
 ## 3. Install the program
 
+These steps use a copy from Git. You can also use the package from [Downloads](downloads.md), and type `cat-shelf` where this page says `~/cat-shelf/start.sh`.
+
 ```bash
 sudo apt update
 sudo apt install -y git curl bzip2 python3-pygame python3-venv alsa-utils x11-xserver-utils

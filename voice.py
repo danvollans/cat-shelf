@@ -20,8 +20,10 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-CONFIG = HERE / "voice.json"
-MODELS = HERE / "voice"
+DATA = Path(os.environ.get("CAT_SHELF_DATA") or HERE)       # as in cat_shelf.py
+CONFIG = DATA / "voice.json"
+MODELS = next((d for d in [HERE / "voice"] if d.exists()), DATA / "voice")      # a download brings them along
+PACKED = getattr(sys, "frozen", False)                      # the finished Mac or Windows app: no Python of its own
 BY_SOUND = MODELS / "sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20"                 # better at names, and from a distance
 BY_LETTER = MODELS / "sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01"         # better at some commands
 DOWNLOADS = "https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models"
@@ -213,7 +215,7 @@ def build(model, phrases):
             lines.setdefault(" ".join(how), f"{' '.join(how)} :{help_along} #{sure} @{action}")
     part = lambda kind: str(next(iter(sorted(model.glob(f"{kind}-*chunk-16-left-64.int8.onnx"))), None)
                             or next(model.glob(f"{kind}-*chunk-16-left-64.onnx")))
-    listfile = MODELS / f"keywords-{os.getpid()}.txt"               # the recognizer wants them in a file
+    listfile = DATA / f"keywords-{os.getpid()}.txt"               # the recognizer wants them in a file
     listfile.write_text("\n".join(lines.values()) + "\n", encoding="utf-8")
     try:
         return sherpa_onnx.KeywordSpotter(
@@ -392,7 +394,7 @@ class Ears:
         self.heard, self.lock = [], threading.Lock()
         self.silent = False                     # the microphone gives no sound at all
         self.program = subprocess.Popen(
-            [sys.executable, "-u", str(HERE / "voice.py"), "--mode", mode, "--follow"],
+            [*([sys.executable, "--listen"] if PACKED else [sys.executable, "-u", str(HERE / "voice.py")]), "--mode", mode, "--follow"],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, encoding="utf-8", errors="replace",
             env={**os.environ, "PYTHONIOENCODING": "utf-8"},
             creationflags=subprocess.CREATE_NO_WINDOW if WINDOWS else 0)
@@ -420,7 +422,11 @@ class Ears:
 
 def missing():
     """What still has to be installed, in words, or None."""
-    how = f"{Path(sys.executable).with_name('python.exe')} {HERE / 'voice.py'} --install" if WINDOWS else HERE / "voice_setup.sh"
+    how = HERE / "voice_setup.sh"
+    if WINDOWS:
+        how = f"{Path(sys.executable).with_name('python.exe')} {HERE / 'voice.py'} --install"
+    elif "CAT_SHELF_COMMAND" in os.environ:             # the Debian package
+        how = os.environ["CAT_SHELF_COMMAND"] + " voice-setup"
     from importlib.util import find_spec
     from shutil import which
     needed = ["sherpa_onnx", "sentencepiece", "numpy"] + ([] if LINUX else ["sounddevice"])

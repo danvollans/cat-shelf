@@ -14,6 +14,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 MAC, WINDOWS = sys.platform == "darwin", sys.platform == "win32"
 NAME = "Cat Shelf"
+PACKED = getattr(sys, "frozen", False)      # the finished app from the download: it is installed already
 MADE = f"1 {HERE}"              # a new number makes everyone's app anew, and then the Mac asks for the microphone again
 if WINDOWS:
     MENU = Path(os.environ.get("APPDATA", Path.home())) / "Microsoft/Windows/Start Menu/Programs"
@@ -79,6 +80,8 @@ def possible():
 
 def install(icon):
     """Make the app, unless it is there already. icon: writes the cat's picture to a path. Returns True if it is new."""
+    if PACKED:
+        return False
     if WINDOWS:
         picture = HERE / ".venv" / "cat.ico"
         new = not APP.exists()
@@ -118,13 +121,16 @@ def install(icon):
 
 
 def shortcut(path, picture):
+    program, what, home = Path(sys.executable).with_name("pythonw.exe"), "widget.py", HERE
+    if PACKED:
+        program, what, home = Path(sys.executable), "", Path(sys.executable).parent
     path.parent.mkdir(parents=True, exist_ok=True)
     script = ("$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:CAT_LINK); $s.TargetPath = $env:CAT_PYTHON;"
-              " $s.Arguments = 'widget.py'; $s.WorkingDirectory = $env:CAT_HOME; $s.IconLocation = $env:CAT_ICON;"
+              " $s.Arguments = $env:CAT_WHAT; $s.WorkingDirectory = $env:CAT_HOME; $s.IconLocation = $env:CAT_ICON;"
               " $s.Description = 'The cat on your desktop'; $s.Save()")
     subprocess.run(["powershell", "-NoProfile", "-Command", script], check=True, creationflags=subprocess.CREATE_NO_WINDOW,
-                   stdin=subprocess.DEVNULL, env={**os.environ, "CAT_LINK": str(path), "CAT_HOME": str(HERE), "CAT_ICON": str(picture),
-                                                  "CAT_PYTHON": str(Path(sys.executable).with_name("pythonw.exe"))})
+                   stdin=subprocess.DEVNULL, env={**os.environ, "CAT_LINK": str(path), "CAT_HOME": str(home), "CAT_WHAT": what, "CAT_ICON": str(picture),
+                                                  "CAT_PYTHON": str(program)})
 
 
 def at_login():
@@ -137,8 +143,11 @@ def set_at_login(on, icon):
         return
     install(icon)
     if WINDOWS:
-        shortcut(AT_LOGIN, HERE / ".venv" / "cat.ico")
+        shortcut(AT_LOGIN, sys.executable if PACKED else HERE / ".venv" / "cat.ico")
     else:
+        app = Path(sys.executable).parents[2] if PACKED else APP
+        if PACKED and str(app).startswith(("/Volumes/", "/private/var/folders/")):      # the .dmg, or a copy macOS made
+            raise OSError("first move Cat Shelf to the Applications folder, and open it there.")
         AT_LOGIN.parent.mkdir(exist_ok=True)
         AT_LOGIN.write_bytes(plistlib.dumps({"Label": AT_LOGIN.stem, "RunAtLoad": True,
-                                             "ProgramArguments": ["/usr/bin/open", str(APP)]}))
+                                             "ProgramArguments": ["/usr/bin/open", str(app)]}))

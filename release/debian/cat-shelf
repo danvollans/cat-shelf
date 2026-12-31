@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# The command of the Debian package. It is start.sh, with your own files in your home folder.
+#
+#   cat-shelf voice-setup               install voice control, once
+#   cat-shelf voice-test [--mode ...]   try the microphone without the picture
+
+set -eu
+app=/usr/share/cat-shelf
+[[ $(id -u) != 0 ]] || { echo "Run this without sudo, as the user who is logged in to the desktop." >&2; exit 1; }
+export CAT_SHELF_COMMAND=/usr/bin/cat-shelf
+export CAT_SHELF_DATA=${CAT_SHELF_DATA:-${XDG_DATA_HOME:-$HOME/.local/share}/cat-shelf}
+
+if [[ ! -d $CAT_SHELF_DATA ]]; then     # the first time: take over the setup of a copy from Git
+    mkdir -p "$CAT_SHELF_DATA"
+    old=$HOME/cat-shelf
+    if [[ -f $old/cat_shelf.py ]]; then
+        for f in "$old"/shelves.json "$old"/shelves-*.json "$old"/my_shelves.json "$old"/voice.json; do
+            [[ ! -e $f ]] || { cp "$f" "$CAT_SHELF_DATA/"; echo "Copied ${f##*/} from $old."; }
+        done
+    fi
+fi
+
+case ${1:-} in
+    voice-setup) exec "$app/voice_setup.sh" ;;
+    voice-test)
+        shift
+        python=$CAT_SHELF_DATA/.venv/bin/python
+        [[ -x $python ]] || { echo "Run this first: cat-shelf voice-setup" >&2; exit 1; }
+        exec "$python" "$app/voice.py" "$@" ;;
+    -h | --help) sed -n '4,/^$/s/^# \{0,1\}//p' "${BASH_SOURCE[0]}" ;;
+esac
+exec "$app/start.sh" "$@"
