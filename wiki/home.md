@@ -45,7 +45,7 @@ These are previews on a pretend wall, made by the program itself.
 | Let Claude make the video for you | [The Claude skill](claude-skill.md) |
 | Fix a problem | [Troubleshooting](troubleshooting.md) |
 
-For the curious: [making new pictures](making-new-pictures.md), [how this wiki is published](publishing-this-wiki.md) and [credits](credits.md).
+For the curious: [making new pictures](making-new-pictures.md), [characters as modules](new-character.md), [how this wiki is published](publishing-this-wiki.md) and [credits](credits.md).
 
 ## The commands you need most
 

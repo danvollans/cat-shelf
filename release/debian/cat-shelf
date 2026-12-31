@@ -3,6 +3,7 @@
 #
 #   cat-shelf voice-setup               install voice control, once
 #   cat-shelf voice-test [--mode ...]   try the microphone without the picture
+#   cat-shelf characters add FILE       add a character from a module (also: characters, characters remove NAME)
 
 set -eu
 app=/usr/share/cat-shelf
@@ -27,6 +28,7 @@ case ${1:-} in
         python=$CAT_SHELF_DATA/.venv/bin/python
         [[ -x $python ]] || { echo "Run this first: cat-shelf voice-setup" >&2; exit 1; }
         exec "$python" "$app/voice.py" "$@" ;;
+    characters) shift; exec python3 "$app/characters.py" "$@" ;;
     -h | --help) sed -n '4,/^$/s/^# \{0,1\}//p' "${BASH_SOURCE[0]}" ;;
 esac
 exec "$app/start.sh" "$@"
