@@ -63,7 +63,7 @@ def load(path=CONFIG):
         return out
     number = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
     shelf = lambda v: isinstance(v, list) and len(v) == 3 and all(map(number, v)) and v[2] >= SHORTEST
-    good = {"character": lambda v: v in CHARACTERS, "shelves": lambda v: v in (1, 2) and number(v),
+    good = {"character": lambda v: v in tuple(CHARACTERS), "shelves": lambda v: v in (1, 2) and number(v),
             "size": lambda v: number(v) and LEAST <= v <= MOST, "screen": lambda v: isinstance(v, str),
             "one": lambda v: isinstance(v, list) and len(v) == 1 and all(map(shelf, v)),
             "two": lambda v: isinstance(v, list) and len(v) == 2 and all(map(shelf, v))}

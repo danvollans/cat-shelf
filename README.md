@@ -61,6 +61,11 @@ These work over SSH, with only the projector plugged in:
 
 See [all options](wiki/options.md), and [Troubleshooting](wiki/troubleshooting.md) if something is off.
 
+## On your desktop
+
+The cat can also live on top of the windows of a Windows computer or a Mac: start `widget.bat` or `widget.command`.
+See [Desktop widget](wiki/desktop-widget.md).
+
 ## Credit
 
 The cat is a bought 3D model that is licensed separately. The model is not included and may not be passed on;

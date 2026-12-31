@@ -77,19 +77,36 @@ jobs:
           assert ears.program.poll() is None
           ears.close()
           END
-      - name: TEMP
-        if: always()
+      - name: Clicks go through it
         run: |
           python=$([ "$RUNNER_OS" = Windows ] && echo .venv/Scripts/python.exe || echo .venv/bin/python)
-          QT_QPA_PLATFORM=offscreen $python -c "
-          import base64
-          from PySide6.QtGui import QImage
-          for n in ('desktop', 'widget'):
-              i = QImage(f'pictures/{n}.png'); print(n, i.width(), i.height())
-              i.scaledToWidth(min(1280, i.width())).save(f'{n}.webp' if False else f'{n}.jpg', None, 70)
-              b = base64.b64encode(open(f'{n}.jpg','rb').read()).decode()
-              for k in range(0, len(b), 4000): print(f'PIC-{n}:' + b[k:k+4000])
-          "
+          $python - <<'END'
+          import ctypes, sys, time
+          import widget
+          app = widget.QApplication([])
+          over = widget.Overlay(True)
+          over.setGeometry(300, 300, 200, 200)
+          over.show()
+          for _ in range(50):
+              app.processEvents()
+              time.sleep(0.02)
+          if sys.platform == "win32":
+              user = ctypes.windll.user32
+              user.GetWindowLongPtrW.restype = ctypes.c_ssize_t
+              style = user.GetWindowLongPtrW(ctypes.c_void_p(int(over.winId())), -20)
+              through, on_top = bool(style & 0x20), bool(style & 0x8)
+          else:
+              widget.float_on_mac(over)
+              objc = ctypes.CDLL("/usr/lib/libobjc.A.dylib")
+              objc.sel_registerName.restype, objc.sel_registerName.argtypes = ctypes.c_void_p, [ctypes.c_char_p]
+              ask = lambda to, what, kind: ctypes.CFUNCTYPE(kind, ctypes.c_void_p, ctypes.c_void_p)(("objc_msgSend", objc))(
+                  to, objc.sel_registerName(what))
+              window = ask(int(over.winId()), b"window", ctypes.c_void_p)
+              through, on_top = ask(window, b"ignoresMouseEvents", ctypes.c_bool), ask(window, b"level", ctypes.c_long) > 0
+              print("on every desktop:", ask(window, b"collectionBehavior", ctypes.c_ulong))
+          print("clicks go through:", through, " on top:", on_top)
+          assert through and on_top
+          END
       - uses: actions/upload-artifact@v4
         if: always()
         with:
