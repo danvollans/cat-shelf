@@ -39,13 +39,14 @@ These are previews on a pretend wall, made by the program itself.
 | See what the cats and the goblin do | [Characters](characters.md) |
 | Talk to the cat or the goblin | [Voice control](voice-control.md) |
 | Have the cat on your Windows or Mac desktop | [Desktop widget](desktop-widget.md) |
+| Add another character, such as Zap | [Load a character module](modules.md) |
 | Print the voice commands as a poster | [Voice command poster](poster.md) |
 | Run it over SSH or at power-on | [The start script](start-script.md) |
 | Run it on a small Pi, such as the Zero 2 W | [Looping videos](looping-videos.md) |
 | Let Claude make the video for you | [The Claude skill](claude-skill.md) |
 | Fix a problem | [Troubleshooting](troubleshooting.md) |
 
-For the curious: [making new pictures](making-new-pictures.md), [characters as modules](new-character.md), [how this wiki is published](publishing-this-wiki.md) and [credits](credits.md).
+For the curious: [making new pictures](making-new-pictures.md), [making a new character](new-character.md), [how this wiki is published](publishing-this-wiki.md) and [credits](credits.md).
 
 ## The commands you need most
 
