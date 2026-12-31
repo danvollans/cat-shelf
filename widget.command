@@ -9,5 +9,6 @@ $python -c 'import pygame' 2>/dev/null || $python -m pip install pygame-ce
 $python -c 'import PySide6.QtWidgets' 2>/dev/null || $python -m pip install PySide6-Essentials
 nohup $python -u widget.py "$@" >widget.log 2>&1 </dev/null &
 sleep 3
-kill -0 $! 2>/dev/null || { cat widget.log >&2; exit 1; }
+kill -0 $! 2>/dev/null || { cat widget.log; wait $!; exit; }     # it was there already, or could not start
 echo "The cat is on. Its menu is the cat's head in the menu bar at the top. You can close this window."
+echo "Next time, open the app Cat Shelf: it is in the Applications folder of your home folder, and in Spotlight."

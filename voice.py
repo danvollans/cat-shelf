@@ -309,7 +309,7 @@ def find_microphone():
     return f"plughw:CARD={card[0]},DEV={card[2]}"
 
 
-ALLOW = " Allow it for the terminal app in System Settings > Privacy & Security > Microphone." if MAC else \
+ALLOW = " Allow it for Cat Shelf, or for Terminal if you started it there, in System Settings > Privacy & Security > Microphone." if MAC else \
     " Allow it for desktop apps in Settings > Privacy & security > Microphone." if WINDOWS else ""
 
 
@@ -390,6 +390,7 @@ class Ears:
 
     def __init__(self, mode):
         self.heard, self.lock = [], threading.Lock()
+        self.silent = False                     # the microphone gives no sound at all
         self.program = subprocess.Popen(
             [sys.executable, "-u", str(HERE / "voice.py"), "--mode", mode, "--follow"],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, encoding="utf-8", errors="replace",
@@ -401,6 +402,7 @@ class Ears:
         for line in self.program.stdout:
             word = line.strip()
             print("Voice:", word.lstrip("# "), flush=True)
+            self.silent = self.silent or word.startswith("# only silence")
             if word and not word.startswith("#"):
                 with self.lock:
                     self.heard.append(word)
