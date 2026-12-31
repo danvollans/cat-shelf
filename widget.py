@@ -7,6 +7,8 @@ cat's head next to the clock (Windows) or in the menu bar (Mac), and are kept in
     widget.bat              Windows: installs what it needs the first time, then starts it
     ./widget.command        the same on a Mac
 
+That also makes an app, "Cat Shelf", in Applications or the Start menu. Opening it while the cat is there shows the menu.
+
 The animals themselves come from cat_shelf.py, and voice control from voice.py.
 """
 import argparse
@@ -30,10 +32,12 @@ os.environ["SDL_VIDEODRIVER"] = "dummy"     # pygame only paints here; Qt shows 
 import pygame
 from PySide6.QtCore import QEvent, QLockFile, QPoint, QPointF, QRect, QRectF, Qt, QTimer
 from PySide6.QtGui import QAction, QActionGroup, QColor, QFont, QIcon, QImage, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QPushButton, QSystemTrayIcon, QWidget
 
 import cat_shelf
 import voice
+import widget_app
 
 CONFIG = HERE / "widget.json"
 MAC, WINDOWS = sys.platform == "darwin", sys.platform == "win32"
@@ -168,8 +172,8 @@ class Glass(cat_shelf.App):
 
 
 # ---- windows ----------------------------------------------------------------
-def float_on_mac(window):
-    """Show it on every desktop of a Mac, and next to a full-screen app."""
+def float_on_mac(window, in_front):
+    """Show it on every desktop of a Mac, in front of the other windows or behind them. Qt alone keeps it in front."""
     if not MAC or QApplication.platformName() != "cocoa":
         return
     import ctypes
@@ -177,14 +181,16 @@ def float_on_mac(window):
     objc.sel_registerName.restype, objc.sel_registerName.argtypes = ctypes.c_void_p, [ctypes.c_char_p]
 
     def send(to, what, *args, back=ctypes.c_void_p):
-        kinds = [ctypes.c_void_p, ctypes.c_void_p] + [ctypes.c_ulong] * len(args)
+        kinds = [ctypes.c_void_p, ctypes.c_void_p] + [ctypes.c_long] * len(args)
         return ctypes.CFUNCTYPE(back, *kinds)(("objc_msgSend", objc))(to, objc.sel_registerName(what), *args)
+    ours = send(int(window.winId()), b"window")
+    send(ours, b"setLevel:", 3 if in_front else -1, back=None)      # other windows are at 0, the desktop is far below
     # canJoinAllSpaces, stationary, ignoresCycle, fullScreenAuxiliary
-    send(send(int(window.winId()), b"window"), b"setCollectionBehavior:", 1 | 16 | 64 | 256, back=None)
+    send(ours, b"setCollectionBehavior:", 1 | 16 | 64 | (256 if in_front else 0), back=None)
 
 
 def leave_the_dock():
-    """A widget needs no icon in the Dock of a Mac."""
+    """A widget needs no icon in the Dock of a Mac. Returns what makes it the active app, which a menu needs."""
     if not MAC or QApplication.platformName() != "cocoa":
         return
     import ctypes
@@ -194,6 +200,7 @@ def leave_the_dock():
     call = lambda back, *kinds: ctypes.CFUNCTYPE(back, ctypes.c_void_p, ctypes.c_void_p, *kinds)(("objc_msgSend", objc))
     app = call(ctypes.c_void_p)(objc.objc_getClass(b"NSApplication"), objc.sel_registerName(b"sharedApplication"))
     call(ctypes.c_bool, ctypes.c_long)(app, objc.sel_registerName(b"setActivationPolicy:"), 1)
+    return lambda: call(None, ctypes.c_bool)(app, objc.sel_registerName(b"activateIgnoringOtherApps:"), True)
 
 
 class Overlay(QWidget):
@@ -339,12 +346,8 @@ class Arranger(QWidget):
                 p.drawEllipse(QPointF(x, y), 9, 9)
 
 
-def head(colour):
-    """The cat's head for the menu bar or the corner next to the clock."""
-    img = QPixmap(64, 64)
-    img.fill(Qt.GlobalColor.transparent)
-    p = QPainter(img)
-    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+def head():
+    """The outline of the cat's head, on a sheet of 64 by 64."""
     shape = QPainterPath()
     shape.addEllipse(QRectF(8, 18, 48, 40))
     for flip in (lambda x: x, lambda x: 64 - x):
@@ -357,24 +360,64 @@ def head(colour):
         eye = QPainterPath()
         eye.addEllipse(QRectF(x, 32, 10, 12))
         shape = shape.subtracted(eye)
+    return shape
+
+
+def tray_icon():
+    """The head for the menu bar or the corner next to the clock."""
+    img = QPixmap(64, 64)
+    img.fill(Qt.GlobalColor.transparent)
+    p = QPainter(img)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
     if not MAC:                                         # a rim shows it on a taskbar of any colour
         p.setPen(QPen(QColor("white"), 5))
-        p.drawPath(shape)
+        p.drawPath(head())
     p.setPen(Qt.PenStyle.NoPen)
-    p.fillPath(shape, QColor(colour))
+    p.fillPath(head(), QColor("#1c1822"))
     p.end()
     icon = QIcon(img)
     icon.setIsMask(MAC)                                 # a Mac colours it to go with its menu bar
     return icon
 
 
+def app_icon(path):
+    """The app's own picture, as a file: the head on a lilac tile."""
+    size = 256 if path.suffix == ".ico" else 1024
+    img = QImage(size, size, QImage.Format.Format_ARGB32)
+    img.fill(Qt.GlobalColor.transparent)
+    p = QPainter(img)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    p.scale(size / 100, size / 100)
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(QColor("#cdbce2"))
+    p.drawRoundedRect(QRectF(10, 10, 80, 80), 18, 18)
+    p.translate(21, 19)
+    p.scale(0.9, 0.9)
+    p.setBrush(QColor("#bfe05a"))                       # shows through the eyes
+    p.drawRect(QRectF(17, 31, 30, 14))
+    p.fillPath(head(), QColor("#1c1822"))
+    p.end()
+    if not img.save(str(path)):
+        raise OSError(f"{path} could not be written")
+
+
 # ---- all of it together -----------------------------------------------------
+class App(QApplication):
+    def event(self, e):
+        """On a Mac, Qt may refuse to quit while it thinks a window is open. This would also hold up logging out."""
+        if e.type() == QEvent.Type.Quit:
+            e.accept()
+            self.exit(0)
+            return True
+        return super().event(e)
+
+
 class Widget:
     def __init__(self, app, settings, save=True):
         self.app, self.settings, self.save_them = app, settings, save
         self.overlay = self.arranger = self.ears = self.ears_for = self.installing = None
         self.frames, self.frames_from, self.busy, self.again = None, None, False, False
-        self.tray = QSystemTrayIcon(head("#1c1822"))
+        self.tray = QSystemTrayIcon(tray_icon())
         self.tray.setToolTip("Cat widget")
         self.menu = QMenu()
         self.menu.aboutToShow.connect(self.fill_menu)
@@ -391,7 +434,7 @@ class Widget:
         app.screenAdded.connect(self.screens_changed)
         app.screenRemoved.connect(self.screens_changed)
         app.aboutToQuit.connect(self.close)
-        self.watched = []
+        self.watched, self.come_forward, self.warned = [], None, False
 
     # -- settings --
     def save(self):
@@ -447,8 +490,41 @@ class Widget:
                 pass
         choice(menu, text, s["voice"], self.set_voice, not self.installing)
         menu.addSeparator()
+        if widget_app.possible():
+            choice(menu, "Start when I log in", widget_app.at_login(), self.set_at_login)
         choice(menu, "In front of other windows", s["in_front"], lambda on: self.change(in_front=on))
         menu.addAction("Quit").triggered.connect(self.app.quit)
+
+    def set_at_login(self, on):
+        try:
+            widget_app.set_at_login(on, app_icon)
+        except (OSError, subprocess.CalledProcessError) as e:
+            self.tell(f"That did not work: {e}")
+
+    def make_app(self):
+        """The first time, make an app of it, so that nobody needs a terminal again."""
+        try:
+            new = widget_app.install(app_icon)
+        except (OSError, subprocess.CalledProcessError) as e:
+            return print(f"The app could not be made: {e}")
+        if new:
+            self.tray.showMessage("Cat Shelf", "From now on you can start the cat like any app: open Cat Shelf from "
+                                  + ("the Start menu." if WINDOWS else "Applications or Spotlight."))
+
+    def asked(self, new):
+        """It was started a second time: do what the options say, or else show the menu."""
+        if new:
+            return self.change(**new)
+        if self.arranger:
+            return self.arranger.raise_()
+        if self.come_forward:
+            self.come_forward()
+        QTimer.singleShot(400 if MAC else 0, self.show_menu)    # a Mac closes menus while programs change places
+
+    def show_menu(self):
+        area = self.screen().availableGeometry()
+        self.menu.popup(QPoint(area.center().x() - 100, area.y() + area.height() // 4))
+        QTimer.singleShot(1000, lambda: print("The menu is on the screen:", self.menu.isVisible(), flush=True))
 
     # -- the cat --
     def screen(self):
@@ -506,7 +582,7 @@ class Widget:
         over.setScreen(screen)
         over.setGeometry(box)
         over.show()
-        float_on_mac(over)
+        float_on_mac(over, s["in_front"])
         told = [0.0]
 
         def tick(part):
@@ -523,16 +599,22 @@ class Widget:
         over.glass = glass
         self.listen()
         over.update()
-        self.last = time.perf_counter()
+        self.last = self.placed = time.perf_counter()
         self.timer.start(round(1000 / cat_shelf.FPS))
 
     def step(self):
         now = time.perf_counter()
         dt, self.last = min(now - self.last, 0.1), now
         glass = self.overlay.glass
+        if now - self.placed > 0.5:                     # Qt moves it when another program becomes the active one
+            self.placed = now
+            float_on_mac(self.overlay, self.settings["in_front"])
         glass.step(dt)
         if glass.changed:
             self.overlay.refresh()
+        if self.ears and self.ears.silent and not self.warned:
+            self.warned = True
+            self.tray.showMessage("The cat can't hear anything", "Is the microphone switched off?" + voice.ALLOW)
 
     def arrange(self):
         if self.arranger or self.busy:
@@ -629,24 +711,54 @@ def main():
     ap.add_argument("--yarn", choices=("on", "off"), help="the cat also plays with a ball of yarn")
     ap.add_argument("--test", metavar="PICTURE", help=argparse.SUPPRESS)       # run for a few seconds, save a picture, stop
     args = ap.parse_args()
-    settings = load()
+    new = {}
     for key, value in {"character": args.mode, "shelves": args.shelves, "inverted": args.look and args.look == "inverted",
                        "voice": args.voice and args.voice == "on", "yarn": args.yarn and args.yarn == "on"}.items():
         if value is not None:
-            settings[key] = value
-    app = QApplication(sys.argv[:1])
+            new[key] = value
+    app = App(sys.argv[:1])
     app.setQuitOnLastWindowClosed(False)
     app.setApplicationName("Cat widget")
     lock = QLockFile(str(Path(tempfile.gettempdir()) / "cat-shelf-widget.lock"))
     lock.setStaleLockTime(0)
-    if not lock.tryLock(3000):
-        raise SystemExit("The cat widget is already running. Its menu is the cat's head next to the clock, or in the menu bar.")
-    leave_the_dock()
+    door = "cat-shelf-widget-" + "".join(filter(str.isalnum, Path.home().name))
+    if not lock.tryLock(500):                   # one is running: tell that one
+        call = QLocalSocket()
+        call.connectToServer(door)
+        if not call.waitForConnected(3000):
+            raise SystemExit("The cat widget is already running, but does not answer. Quit it in its menu and try again.")
+        call.write(json.dumps(new).encode())
+        call.waitForBytesWritten(3000)
+        call.disconnectFromServer()
+        print("The cat was already there. Its menu is on the screen now." if not new else "The cat was already there, and has changed.")
+        return 0
+    settings = {**load(), **new}
+    come_forward = leave_the_dock()
     pygame.display.init()
     pygame.font.init()
     pygame.display.set_mode((16, 16))           # pygame wants a screen, but nobody sees this one
     widget = Widget(app, settings, save=not args.test)
     widget.save()
+    widget.come_forward = come_forward
+    QLocalServer.removeServer(door)             # left behind by a crash
+    server = QLocalServer()
+    server.setSocketOptions(QLocalServer.SocketOption.UserAccessOption)
+
+    def answer():
+        call = server.nextPendingConnection()
+
+        def done():
+            try:
+                asked = json.loads(bytes(call.readAll()))
+            except ValueError:
+                return
+            QTimer.singleShot(0, lambda: widget.asked({k: v for k, v in asked.items() if k in DEFAULTS}))
+        if call.state() == QLocalSocket.LocalSocketState.UnconnectedState:
+            done()
+        else:
+            call.disconnected.connect(done)
+    server.newConnection.connect(answer)
+    server.listen(door)
     beat = QTimer()                             # lets Ctrl+C in a terminal through
     beat.timeout.connect(lambda: None)
     beat.start(500)
@@ -662,8 +774,10 @@ def main():
             print("test:", app.platformName(), widget.overlay.geometry(), widget.overlay.devicePixelRatioF())
             QTimer.singleShot(8000, app.quit)   # time for a picture of the whole desktop
         QTimer.singleShot(6000, finish)
-    elif settings["voice"] and voice.missing():
-        QTimer.singleShot(0, widget.install_voice)
+    else:
+        QTimer.singleShot(3000, widget.make_app)
+        if settings["voice"] and voice.missing():
+            QTimer.singleShot(0, widget.install_voice)
     return app.exec()
 
 
