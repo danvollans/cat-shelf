@@ -23,6 +23,12 @@ These are previews on a pretend wall, made by the program itself.
 You need a Raspberry Pi with Raspberry Pi OS **with desktop**, a projector, and a keyboard and mouse for the
 setup. In a terminal on the Pi:
 
+    wget https://github.com/danvollans/cat-shelf/releases/latest/download/cat-shelf.deb
+    sudo apt install ./cat-shelf.deb
+
+Then type `cat-shelf` wherever this page says `~/cat-shelf/start.sh`, and `cat-shelf --setup` for the setup. More in
+[Downloads](wiki/downloads.md). To work on the program itself, use a copy from Git instead:
+
     sudo apt update
     sudo apt install git python3-pygame
     git clone https://github.com/danvollans/cat-shelf.git ~/cat-shelf
@@ -63,8 +69,7 @@ See [all options](wiki/options.md), and [Troubleshooting](wiki/troubleshooting.m
 
 ## On your desktop
 
-The cat can also live on top of the windows of a Windows computer or a Mac: start `widget.bat` or `widget.command` once,
-and from then on the app Cat Shelf.
+The cat can also live on top of the windows of a Windows computer or a Mac: [download the app](https://github.com/danvollans/cat-shelf/releases/latest).
 See [Desktop widget](wiki/desktop-widget.md).
 
 ## Credit

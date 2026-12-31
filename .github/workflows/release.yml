@@ -96,7 +96,7 @@ jobs:
           from pathlib import Path
           widget.app_icon(Path('build/cat.${{ runner.os == 'Windows' && 'ico' || 'icns' }}'))"
           pyinstaller --noconfirm release/app.spec
-          du -sh dist/*
+          du -sh dist/*; du -am dist/*/ | sort -rn | head -40
       - name: Pack it for Windows
         if: runner.os == 'Windows'
         run: |
@@ -121,6 +121,7 @@ jobs:
             powershell -Command 'Add-Type -AssemblyName System.Speech; $s = New-Object Speech.Synthesis.SpeechSynthesizer; $f = New-Object Speech.AudioFormat.SpeechAudioFormatInfo 16000, Sixteen, Mono; $s.SetOutputToWaveFile("$pwd\hey.wav", $f); $s.Speak("hey cat, take a nap"); $s.Dispose()'
             running() { powershell -Command '(Get-Process "Cat Shelf" -ErrorAction SilentlyContinue).Id' | tr -d '\r'; }
             start_it() { powershell -Command 'Invoke-Item "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Cat Shelf.lnk"'; }
+            log_in() { powershell -Command 'Invoke-Item "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Startup\Cat Shelf.lnk"'; }
           else
             hdiutil attach build/Cat-Shelf-Mac.dmg -mountpoint /tmp/cat -nobrowse -quiet
             cp -R "/tmp/cat/Cat Shelf.app" /Applications/ && hdiutil detach /tmp/cat -quiet
@@ -128,9 +129,10 @@ jobs:
             say -o hey.wav --file-format=WAVE --data-format=LEI16@16000 "hey cat, take a nap"
             running() { pgrep -f 'Contents/MacOS/Cat Shelf' || true; }
             start_it() { open "/Applications/Cat Shelf.app"; }
+            log_in() { launchctl load ~/Library/LaunchAgents/io.github.danvollans.cat-shelf.plist; }
           fi
           log() { echo "--- $1"; cat "$data/widget.log"; if grep Traceback "$data/widget.log"; then exit 1; fi; }
-          "$app" --hear hey.wav || true
+          "$app" --check hey.wav || true
           log "hearing"; echo "heard: $(cat "$data/heard.txt")"; grep -q wake "$data/heard.txt"
           mkdir -p "$data"; echo '{"voice": true, "character": "cartoon"}' >"$data/widget.json"
           "$app" --test pictures/widget.png & sleep 14
@@ -138,16 +140,19 @@ jobs:
           log "test picture"; grep -q '^test:' "$data/widget.log"; ls -l pictures
           grep '^Voice: ' "$data/widget.log"          # the listener started: it reports on the microphone
           sleep 4; echo "left behind: [$(running)]"; [ -z "$(running)" ]
-          start_it; sleep 20; first=$(running); echo "started: [$first]"; [ -n "$first" ]
+          log_in; sleep 20; first=$(running); echo "started: [$first]"; [ -n "$first" ]
           start_it; sleep 6; echo "opened again: [$(running)]"; [ "$first" = "$(running)" ]
           log "opened again"; grep -q 'The menu is on the screen: True' "$data/widget.log"
           if [ "$RUNNER_OS" = Windows ]; then
             MSYS_NO_PATHCONV=1 "$LOCALAPPDATA/Programs/Cat Shelf/unins000.exe" /VERYSILENT /SUPPRESSMSGBOXES; sleep 15
-            [ ! -e "$app" ]; [ -e "$data/widget.json" ]
+            [ ! -e "$app" ]; [ -e "$data/widget.json" ]; [ ! -e "$APPDATA/Microsoft/Windows/Start Menu/Programs/Startup/Cat Shelf.lnk" ]
           else
-            osascript -e 'tell application id "io.github.danvollans.catshelf" to quit'; sleep 5
+            osascript -e 'tell application id "io.github.danvollans.catshelf" to quit' || true; sleep 5
           fi
           echo "after the end: [$(running)]"; [ -z "$(running)" ]
+      - name: TEMP
+        if: always()
+        run: python -c "import base64; b=base64.b64encode(open('pictures/widget.png','rb').read()).decode(); [print('PIC:'+b[k:k+4000]) for k in range(0,len(b),4000)]"
       - uses: actions/upload-artifact@v4
         with:
           name: app-${{ matrix.os }}

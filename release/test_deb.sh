@@ -27,8 +27,8 @@ sleep 20
 touch "$picture" && chmod 666 "$picture"
 check "takes a picture" "DISPLAY=:0 import -window root png:'$picture'"
 check "not an empty screen" "[[ \$(identify -format %k '$picture') -gt 500 ]]"
-check "still running" 'pgrep -f cat_shelf.py >/dev/null && ! grep Traceback ~/cat.log'
-check "stops" 'cat-shelf stop && ! pgrep -f "python.*cat_shelf.py" >/dev/null'
+check "still running" 'pgrep -f "cat_shelf[.]py" >/dev/null && ! grep Traceback ~/cat.log'
+check "stops" 'cat-shelf stop && ! pgrep -f "cat_shelf[.]py" >/dev/null'
 check "says how to get voice control" '! cat-shelf --voice on 2>&1 | tee ~/out; grep -q "cat-shelf voice-setup" ~/out'
 check "installs voice control" 'cat-shelf voice-setup >~/out 2>&1 || { cat ~/out; false; }; tail -1 ~/out'
 check "starts with voice control" 'cat-shelf --voice on --mode cartoon && sleep 15 && grep "Voice: .*microphone" ~/cat.log && ! grep Traceback ~/cat.log'

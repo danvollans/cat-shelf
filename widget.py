@@ -204,8 +204,9 @@ def leave_the_dock():
     return lambda: call(None, ctypes.c_bool)(app, objc.sel_registerName(b"activateIgnoringOtherApps:"), True)
 
 
-def when_opened_again(do):
-    """A finished Mac app is never started twice: macOS tells the one that runs."""
+def answer_the_mac(opened, close):
+    """For the finished Mac app: opened() when it is opened again, because macOS then tells the one that runs instead
+    of starting a second one, and close() when it must quit. Qt alone answers "not now" to that, which stops a log-out."""
     if not (MAC and voice.PACKED) or QApplication.platformName() != "cocoa":
         return
     import ctypes
@@ -216,15 +217,26 @@ def when_opened_again(do):
     ask = lambda to, what: ctypes.CFUNCTYPE(ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p)(("objc_msgSend", objc))(
         to, objc.sel_registerName(what))
     delegate = ask(ask(objc.objc_getClass(b"NSApplication"), b"sharedApplication"), b"delegate")
-    kind = ctypes.CFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_bool)
 
-    def opened(*_):
-        QTimer.singleShot(0, do)
+    def reopen(*_):
+        QTimer.singleShot(0, opened)
         return False
-    when_opened_again.keep = kind(opened)               # Python must not throw it away
-    objc.class_replaceMethod.argtypes = [ctypes.c_void_p, ctypes.c_void_p, kind, ctypes.c_char_p]
-    objc.class_replaceMethod(objc.object_getClass(delegate), objc.sel_registerName(b"applicationShouldHandleReopen:hasVisibleWindows:"),
-                             when_opened_again.keep, b"B@:@B")
+
+    def terminate(*_):
+        try:
+            close()
+        finally:
+            sys.stdout.flush()
+            os._exit(0)                                 # the settings are saved at every change, so nothing is lost
+    answer_the_mac.keep = []                            # Python must not throw these away
+    for name, do, back, more, signature in (
+            (b"applicationShouldHandleReopen:hasVisibleWindows:", reopen, ctypes.c_bool, [ctypes.c_bool], b"B@:@B"),
+            (b"applicationShouldTerminate:", terminate, ctypes.c_ulong, [], b"Q@:@")):
+        method = ctypes.CFUNCTYPE(back, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, *more)(do)
+        answer_the_mac.keep.append(method)
+        objc.class_replaceMethod.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_char_p]
+        objc.class_replaceMethod(objc.object_getClass(delegate), objc.sel_registerName(name),
+                                 ctypes.cast(method, ctypes.c_void_p), signature)
 
 
 class Overlay(QWidget):
@@ -772,7 +784,7 @@ def main():
     widget = Widget(app, settings, save=not args.test)
     widget.save()
     widget.come_forward = come_forward
-    when_opened_again(lambda: widget.asked({}))
+    answer_the_mac(lambda: widget.asked({}), widget.close)
     QLocalServer.removeServer(door)             # left behind by a crash
     server = QLocalServer()
     server.setSocketOptions(QLocalServer.SocketOption.UserAccessOption)

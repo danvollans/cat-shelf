@@ -7,7 +7,7 @@ editor: markdown
 
 ## The cats
 
-The cat is a bought 3D model that is licensed separately. The model is not included and may not be passed on. Only the finished pictures are here, for this project. Its black coat, green eyes and all movements were made for this project, and so were the cartoon cat's head, face and colours.
+The black cat's pictures come from a bought 3D model, ["CATS-003 Rigged Cat"](https://www.cgtrader.com/3d-models/animal/mammal/cats-003-rigged-cat) by IpoyPunk, under CGTrader's Royalty Free License. The model is not included and may not be passed on. Only the finished pictures are here, for this project, and they are not offered for separate reuse. Its black coat, green eyes and all movements were made for this project, and so were the cartoon cat's head, face and colours.
 
 ## The goblin
 
