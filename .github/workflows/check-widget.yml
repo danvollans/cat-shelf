@@ -3,7 +3,7 @@ name: Check the widget
 
 on:
   push:
-    branches: [main]
+    branches: [main, claude/project-thread-vbl58k]
     paths: &paths [widget.*, voice.py, cat_shelf.py, .github/workflows/check-widget.yml]
   pull_request:
     paths: *paths
