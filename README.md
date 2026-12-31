@@ -63,7 +63,8 @@ See [all options](wiki/options.md), and [Troubleshooting](wiki/troubleshooting.m
 
 ## On your desktop
 
-The cat can also live on top of the windows of a Windows computer or a Mac: start `widget.bat` or `widget.command`.
+The cat can also live on top of the windows of a Windows computer or a Mac: start `widget.bat` or `widget.command` once,
+and from then on the app Cat Shelf.
 See [Desktop widget](wiki/desktop-widget.md).
 
 ## Credit

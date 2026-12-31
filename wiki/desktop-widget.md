@@ -27,11 +27,20 @@ git clone https://github.com/danvollans/cat-shelf.git $HOME\cat-shelf
 & $HOME\cat-shelf\widget.bat
 ```
 
-After that you can also double-click `widget.command` or `widget.bat`.
+That first start also makes an app, so you need no terminal after that.
+
+## Start it as an app
+
+- **On a Mac**: open **Cat Shelf** with Spotlight (Command and the space bar), or from the **Applications** folder in your home folder. The first time, macOS may ask whether Cat Shelf may use your Documents folder, if the cat-shelf folder is in there: choose **Allow**.
+- **On Windows**: open **Cat Shelf** from the Start menu.
+
+To have the cat there every time, switch on **Start when I log in** in its menu.
+
+The app only starts what is in the cat-shelf folder, so keep that folder. If you move it, run `widget.command` or `widget.bat` once in the new place. Updating is still `git pull` in that folder; then quit the cat and open it again.
 
 ## Settings
 
-They are all in one menu: click the cat's head in the menu bar at the top of a Mac, or right-click it next to the clock on Windows. There it may be hidden behind the **^** arrow; drag it out to keep it in sight.
+They are all in one menu: click the cat's head in the menu bar at the top of a Mac, or right-click it next to the clock on Windows. There it may be hidden behind the **^** arrow; drag it out to keep it in sight. You can also open the **Cat Shelf** app again while the cat is there: that shows the same menu.
 
 | In the menu | What it does |
 | --- | --- |
@@ -44,9 +53,10 @@ They are all in one menu: click the cat's head in the menu bar at the top of a M
 | Yarn | The cat also plays with a ball of yarn |
 | Voice control | It listens to its name and does what you say |
 | In front of other windows | On: always in sight. Off: behind your windows, on the desktop itself. |
+| Start when I log in | The cat is there every time you use the computer |
 | Quit | Stop it |
 
-It remembers them in `widget.json`. You can also give them when you start it, for example:
+It remembers them in `widget.json`. You can also give them in a terminal, for example:
 
 ```bash
 ~/cat-shelf/widget.command --shelves 1 --mode cartoon --look inverted --voice on
@@ -60,18 +70,19 @@ It remembers them in `widget.json`. You can also give them when you start it, fo
 | `--voice` | `on`, `off` |
 | `--yarn` | `on`, `off` |
 
-Quit it before you start it with other options. The basket needs a shelf of about one and a half cat lengths, or almost two if there is only one shelf. Shorter ones go without.
+A cat that is already there changes at once. The basket needs a shelf of about one and a half cat lengths, or almost two if there is only one shelf. Shorter ones go without.
 
 ## Voice control
 
 It is off until you switch it on in the menu. The first time, it asks to download the speech recognizer. After that, everything is recognized on your computer and nothing you say is sent anywhere.
 
-It uses the microphone chosen in the sound settings of your computer. A Mac asks whether Terminal may use the microphone: choose **Allow**. On Windows, desktop apps must be allowed in **Settings > Privacy & security > Microphone**.
+It uses the microphone chosen in the sound settings of your computer. A Mac asks whether Cat Shelf may use the microphone: choose **Allow**. If you missed it, switch it on in **System Settings > Privacy & Security > Microphone**. On Windows, desktop apps must be allowed in **Settings > Privacy & security > Microphone**.
 
 The commands and the names in `voice.json` are those of [Voice control](voice-control.md). After "shut down" the cat and its shelves fade away, until you say "start up".
 
 ## If something is off
 
-- **"Already running"**: there can be only one. Look for the cat's head in the menu bar or next to the clock.
+- **You can't find the cat's head**: open the Cat Shelf app again, and the menu appears on the screen. On a MacBook the head can end up behind the camera notch when the menu bar is full.
+- **You want the app gone**: switch off **Start when I log in**, quit the cat, and delete **Cat Shelf** from Applications or the Start menu.
 - **Nothing appears**: the reason is in `widget.log`, in the cat-shelf folder.
 - **It uses a lot of memory**: all pictures are kept in memory, so that it moves smoothly. That is about 300 MB, or 1 GB on a screen with very fine pixels, such as a MacBook's. **Size > Small** needs much less.

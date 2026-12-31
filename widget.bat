@@ -19,4 +19,5 @@ exit /b 1
 :start
 start "" .venv\Scripts\pythonw.exe widget.py %*
 echo The cat is on. Its menu is the cat's head next to the clock; it may be behind the ^^ arrow.
+echo Next time, open Cat Shelf from the Start menu.
 timeout /t 6 >nul
