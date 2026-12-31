@@ -1125,13 +1125,9 @@ class App:
                 small.set_at((x, y), tuple(int(c * k) for c in LIGHT))
         self.light = pygame.transform.smoothscale(small, (self.w, self.h)).convert()
 
-    def paint_shelves(self):
-        """The lit wall with wooden shelves on it, and the yarn: --shelves project."""
+    def shelf_parts(self):
+        """The pictures that make up the wooden shelves: (picture, shadow, scale, lean, middle x and y, board thickness)."""
         c = self.cat
-        near = pygame.Surface((self.w, self.h))             # all is drawn on white, then the light colours it
-        near.fill((0, 0, 0) if self.inverted else (255, 255, 255))
-        dim = pygame.Surface((self.w // 2, self.h // 2))
-        dim.fill((255, 255, 255))
         wood, iron = (pygame.image.load(str(SHELF / f)) for f in
                       ("board.png", "bracket_light.png" if self.inverted else "bracket.png"))
         shade = iron.copy()                                 # the bracket's outline, in the colour of a soft shadow
@@ -1170,6 +1166,16 @@ class App:
             plank.blit(pygame.transform.smoothscale(wood.subsurface((start, 0, strip, px)).convert_alpha(),
                                                     (plank.get_width() - 2, plank.get_height() - 2)), (1, 1))
             parts.append((plank, None, 1, lean, (ax + bx) / 2 + down[0] * deep / 2, (ay + by) / 2 + down[1] * deep / 2, deep))
+        return parts
+
+    def paint_shelves(self):
+        """The lit wall with wooden shelves on it, and the yarn: --shelves project."""
+        c = self.cat
+        near = pygame.Surface((self.w, self.h))             # all is drawn on white, then the light colours it
+        near.fill((0, 0, 0) if self.inverted else (255, 255, 255))
+        parts = self.shelf_parts()
+        dim = pygame.Surface((self.w // 2, self.h // 2))
+        dim.fill((255, 255, 255))
         for img, shadow, k, lean, x, y, deep in parts:      # a soft shadow on the wall
             if shadow:
                 put(dim, shadow, k / 2, lean, x / 2 + 0.2 * deep, y / 2 + 0.3 * deep)
@@ -1394,7 +1400,7 @@ class App:
             img = pictures[int(self.clock * 7) % 4]
             shake = 0.012 * size * math.sin(self.clock * 23) * (self.clock % 2.4 < 0.7)     # a fit of temper now and then
             at = img.get_rect(center=(round(px + side * 0.68 * size + shake), round(py - 1.06 * size))).clamp(screen)
-            self.screen.blit(img, at)
+            self.stamp(img, at)
             return at
         x, y = px + ahead * 0.22 * size, py - 0.42 * size           # just above the sleeping head
         rise = min(0.85 * size, max(0.3 * size, y - 0.15 * size))
@@ -1406,7 +1412,7 @@ class App:
             img = self.comics.get(("z", tall)) or self.comics.setdefault(("z", tall), comic_z(tall))
             img.set_alpha(round(255 * min(1, 6 * t, 5 * (1 - t))))
             at = img.get_rect(center=(round(x + lean * (0.42 * t + 0.05 * math.sin(7 * t)) * size), round(y - rise * t)))
-            self.screen.blit(img, at)
+            self.stamp(img, at)
             box = at.union(box) if box else at
         return box.clip(screen)
 
@@ -1424,8 +1430,12 @@ class App:
         img.blit(text, text.get_rect(center=(size * 2, size * 2.1)))
         img = pygame.transform.smoothscale(img, (size, size))
         at = img.get_rect(center=(round(x), round(y))).clamp(self.screen.get_rect())
-        self.screen.blit(img, at)
+        self.stamp(img, at)
         return at
+
+    def stamp(self, img, at):
+        """Put a sign or a comic picture on the screen."""
+        self.screen.blit(img, at)
 
     # -- voice control --
     def hear(self, word):

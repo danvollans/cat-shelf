@@ -1,0 +1,114 @@
+# Starts the desktop widget on a real Windows and a real Mac, and keeps a picture of the desktop with it.
+name: Check the widget
+
+on:
+  push:
+    branches: [main]
+    paths: &paths [widget.*, voice.py, cat_shelf.py, .github/workflows/check-widget.yml]
+  pull_request:
+    paths: *paths
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            /*.*
+            /shelf/
+            /cat_clips_cartoon/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Start it the way people do
+        run: |
+          mkdir pictures
+          if [ "$RUNNER_OS" = Windows ]; then
+            MSYS_NO_PATHCONV=1 cmd /c "widget.bat --mode cartoon --test pictures\\widget.png" || true
+          else
+            ./widget.command --mode cartoon --test pictures/widget.png
+          fi
+          for _ in $(seq 60); do [ -s pictures/widget.png ] && break; sleep 1; done
+          sleep 1
+          if [ "$RUNNER_OS" = Windows ]; then
+            powershell -Command 'Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $b = [Windows.Forms.SystemInformation]::VirtualScreen; $i = New-Object Drawing.Bitmap $b.Width, $b.Height; [Drawing.Graphics]::FromImage($i).CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size); $i.Save("pictures\desktop.png")'
+          else
+            screencapture -x pictures/desktop.png
+          fi
+          sleep 10
+          cat widget.log
+          grep '^test:' widget.log
+          ! grep Traceback widget.log
+      - name: Install voice control and let it hear a computer voice
+        run: |
+          python=$([ "$RUNNER_OS" = Windows ] && echo .venv/Scripts/python.exe || echo .venv/bin/python)
+          $python voice.py --install
+          if [ "$RUNNER_OS" = Windows ]; then
+            powershell -Command 'Add-Type -AssemblyName System.Speech; $s = New-Object Speech.Synthesis.SpeechSynthesizer; $f = New-Object Speech.AudioFormat.SpeechAudioFormatInfo 16000, Sixteen, Mono; $s.SetOutputToWaveFile("$pwd\hey.wav", $f); $s.Speak("hey cat, take a nap"); $s.Dispose()'
+          else
+            say -o hey.wav --file-format=WAVE --data-format=LEI16@16000 "hey cat, take a nap"
+          fi
+          $python - <<'END'
+          import time, wave
+          import numpy as np
+          import voice
+          print("missing:", voice.missing())
+          sound = np.frombuffer(wave.open("hey.wav").readframes(10**7), np.int16).astype(np.float32) / 32768
+          sound = np.concatenate([np.zeros(8000, np.float32), sound, np.zeros(16000, np.float32)])
+          ears = voice.Hearing(voice.keywords("cartoon", dict(voice.DEFAULTS)))
+          heard = [w for i in range(0, len(sound) - 1600, 1600) for w in ears.feed(sound[i:i + 1600])]
+          print("heard:", heard)
+          assert "wake" in heard                # what a computer voice says after that is not always understood
+          ears = voice.Ears("cartoon")          # there is no microphone here, but it must start, and stop with us
+          time.sleep(10)
+          assert ears.program.poll() is None
+          ears.close()
+          END
+      - name: Clicks go through it
+        run: |
+          python=$([ "$RUNNER_OS" = Windows ] && echo .venv/Scripts/python.exe || echo .venv/bin/python)
+          $python - <<'END'
+          import ctypes, sys, time
+          import widget
+          app = widget.QApplication([])
+          over = widget.Overlay(True)
+          over.setGeometry(300, 300, 200, 200)
+          over.show()
+          for _ in range(50):
+              app.processEvents()
+              time.sleep(0.02)
+          if sys.platform == "win32":
+              user = ctypes.windll.user32
+              user.GetWindowLongPtrW.restype = ctypes.c_ssize_t
+              style = user.GetWindowLongPtrW(ctypes.c_void_p(int(over.winId())), -20)
+              through, on_top = bool(style & 0x20), bool(style & 0x8)
+          else:
+              widget.float_on_mac(over)
+              objc = ctypes.CDLL("/usr/lib/libobjc.A.dylib")
+              objc.sel_registerName.restype, objc.sel_registerName.argtypes = ctypes.c_void_p, [ctypes.c_char_p]
+              ask = lambda to, what, kind: ctypes.CFUNCTYPE(kind, ctypes.c_void_p, ctypes.c_void_p)(("objc_msgSend", objc))(
+                  to, objc.sel_registerName(what))
+              window = ask(int(over.winId()), b"window", ctypes.c_void_p)
+              through, on_top = ask(window, b"ignoresMouseEvents", ctypes.c_bool), ask(window, b"level", ctypes.c_long) > 0
+              print("on every desktop:", ask(window, b"collectionBehavior", ctypes.c_ulong))
+          print("clicks go through:", through, " on top:", on_top)
+          assert through and on_top
+          END
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures-${{ matrix.os }}
+          path: pictures/
