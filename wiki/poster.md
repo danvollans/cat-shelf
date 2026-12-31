@@ -56,7 +56,7 @@ The lines are in the order of the poster.
 | `action` | The name of the command in `voice.py` |
 | `say` | The words to print. They must contain one of the phrases that `voice.py` listens for |
 | `note` | A small line below it, if it needs one |
-| `picture` | A picture from the clip folders, without `.png`. Every cat has the same numbers |
+| `picture` | A picture from the folders in `pictures/`, without `.webp`. Every cat has the same numbers |
 | `with` | Something drawn with it: `shelves`, `basket`, `zzz`, `yarn`, `screen`, `portal` or `scribble` |
 | `color` | `dark` for what makes them rest or go away, `sunny` for what brings them back |
 

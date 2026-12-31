@@ -9,7 +9,7 @@ ROOT = Path(SPECPATH).parent
 BUILD = ROOT / "build"
 MAC = sys.platform == "darwin"
 VERSION = os.environ.get("VERSION", "0.0.0")
-datas = [(str(BUILD / "pictures"), "."), (str(ROOT / "voice_example.json"), "."), (str(ROOT / "release/CREDITS.txt"), ".")]
+datas = [(str(BUILD / "pictures"), "."), (str(ROOT / "voice_example.json"), "."), (str(ROOT / "pictures.json"), "."), (str(ROOT / "release/CREDITS.txt"), ".")]
 binaries, hidden = [], []
 for package in ("sherpa_onnx", "sentencepiece", "sounddevice"):
     d, b, h = collect_all(package)

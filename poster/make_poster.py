@@ -6,7 +6,7 @@
     python3 poster/make_poster.py --cat-name Ziggy      with another name
     python3 poster/make_poster.py --check               only check that every voice command is on it
 
-The commands come from voice.py and the pictures from the clip folders. tiles.json says which words and which
+The commands come from voice.py and the pictures from pictures/. tiles.json says which words and which
 picture stand for each command. If the two don't fit together, this says so and makes no poster.
 It needs Chrome or Chromium to make the PDF. See wiki/poster.md.
 """
@@ -25,6 +25,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent
 sys.path.insert(0, str(REPO))
+import get_pictures                                                     # noqa: E402
 import voice                                                            # noqa: E402
 
 EXTRAS = ("shelves", "basket", "zzz", "yarn", "screen", "portal", "scribble")
@@ -43,6 +44,12 @@ def meant(say, commands):
     """The action that these words start: the one with the longest phrase in them. "Jump into the basket" is no jump."""
     found = [(len(p), a) for a, phrases in commands.items() for p in phrases if f" {p} " in f" {voice.plain(say)} "]
     return max(found)[1] if found else None
+
+
+def find(folder, name):
+    """A picture of a clip: WebP, or PNG if it was drawn just now."""
+    path = get_pictures.PICTURES / folder / f"{name}.webp"
+    return path if path.exists() else path.with_suffix(".png")
 
 
 def problems(kind, tiles, commands, folders):
@@ -70,34 +77,45 @@ def problems(kind, tiles, commands, folders):
             out.append(f'{name}: it needs a "picture".')
         wanted = [t.get("picture"), {"basket": "basket_000", "portal": "portal_swirl_000"}.get(t.get("with"))]
         for folder in folders:
-            out += [f"{name}: there is no picture {folder}/{p}.png." for p in wanted
-                    if p and not (REPO / folder / f"{p}.png").exists()]
+            out += [f"{name}: there is no picture {folder}/{p}." for p in wanted
+                    if p and not find(folder, p).exists()]
     return [f"{kind}: {p}" for p in dict.fromkeys(out)]
 
 
-def data(path, kind):
-    return f"data:{kind};base64,{base64.b64encode(path.read_bytes()).decode()}"
+def data(path, kind=None):
+    return f"data:{kind or 'image/' + path.suffix[1:]};base64,{base64.b64encode(path.read_bytes()).decode()}"
+
+
+def size(path):
+    """Width and height of a picture."""
+    top = path.read_bytes()[:30]
+    if path.suffix == ".png":
+        return struct.unpack(">II", top[16:24])
+    if top[12:16] == b"VP8L":                               # lossless WebP
+        bits = int.from_bytes(top[21:25], "little")
+        return (bits & 0x3FFF) + 1, (bits >> 14 & 0x3FFF) + 1
+    return tuple(int.from_bytes(top[i:i + 3], "little") + 1 for i in (24, 27))      # WebP with extras
 
 
 class Clips:
     def __init__(self, folder):
-        self.folder = REPO / folder
+        self.folder = folder
 
     def img(self, name, style=""):
-        return f'<img src="{data(self.folder / f"{name}.png", "image/png")}" style="{style}">'
+        return f'<img src="{data(find(self.folder, name))}" style="{style}">'
 
     def in_basket(self, name):
         """The cat behind the rim of its basket. In clips.json, x and y say how far a picture reaches left and up from the paws."""
-        meta = json.loads((self.folder / "clips.json").read_text())
+        meta = json.loads((get_pictures.PICTURES / self.folder / "clips.json").read_text())
         parts = []
         for clip, shift in ((name, -meta["basket"] / meta["units_per_px"]), ("basket_000", 0)):
-            path = self.folder / f"{clip}.png"
+            path = find(self.folder, clip)
             at = next(f for f in meta["clips"][clip.rsplit("_", 1)[0]] if f["file"] == path.name)
-            width, height = struct.unpack(">II", path.read_bytes()[16:24])
+            width, height = size(path)
             parts.append((shift - at["x"], -at["y"], width, height, path))
         left, top = min(p[0] for p in parts), min(p[1] for p in parts)
         right, bottom = max(p[0] + p[2] for p in parts), max(p[1] + p[3] for p in parts)
-        images = "".join(f'<image x="{x}" y="{y}" width="{w}" height="{h}" href="{data(p, "image/png")}"/>'
+        images = "".join(f'<image x="{x}" y="{y}" width="{w}" height="{h}" href="{data(p)}"/>'
                          for x, y, w, h, p in parts)
         return f'<svg class="whole" viewBox="{left} {top} {right - left} {bottom - top}">{images}</svg>'
 
@@ -205,6 +223,7 @@ def main():
     ap.add_argument("--out", type=Path, default=HERE / "voice-command-poster.pdf", help="the PDF to make")
     ap.add_argument("--check", action="store_true", help="only check that the poster has every command")
     args = ap.parse_args()
+    get_pictures.main()
 
     try:
         tiles = json.loads((HERE / "tiles.json").read_text(encoding="utf-8"))

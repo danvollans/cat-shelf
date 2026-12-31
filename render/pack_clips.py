@@ -1,6 +1,6 @@
 """Turn rendered frames into the small files the player loads.
 
-    python pack_clips.py RENDER_DIR ../cat_clips [--no-shadow]
+    python pack_clips.py RENDER_DIR ../pictures/cat_clips [--no-shadow]
 
 Adds a soft shadow on the wall unless told not to, crops, and stores colours premultiplied by alpha.
 """
@@ -15,7 +15,7 @@ src, dst = Path(sys.argv[1]), Path(sys.argv[2])
 SHADOW = 0.0 if "--no-shadow" in sys.argv else 0.34
 meta = json.loads((src / "clips.json").read_text())
 dst.mkdir(parents=True, exist_ok=True)
-for old in dst.glob("*.png"):
+for old in [*dst.glob("*.png"), *dst.glob("*.webp")]:
     old.unlink()
 W, H = meta["size"]
 clips = {}

@@ -4,7 +4,7 @@ name: Check the widget
 on:
   push:
     branches: [main]
-    paths: &paths [widget*, voice.py, cat_shelf.py, .github/workflows/check-widget.yml]
+    paths: &paths [widget*, voice.py, cat_shelf.py, get_pictures.py, pictures.json, .github/workflows/check-widget.yml]
   pull_request:
     paths: *paths
 
@@ -28,25 +28,24 @@ jobs:
           sparse-checkout: |
             /*.*
             /shelf/
-            /cat_clips_cartoon/
           sparse-checkout-cone-mode: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
       - name: Start it the way people do
         run: |
-          mkdir pictures
+          mkdir screens
           if [ "$RUNNER_OS" = Windows ]; then
-            MSYS_NO_PATHCONV=1 cmd /c "widget.bat --mode cartoon --test pictures\\widget.png" || true
+            MSYS_NO_PATHCONV=1 cmd /c "widget.bat --mode cartoon --test screens\\widget.png" || true
           else
-            ./widget.command --mode cartoon --test pictures/widget.png
+            ./widget.command --mode cartoon --test screens/widget.png
           fi
-          for _ in $(seq 60); do [ -s pictures/widget.png ] && break; sleep 1; done
+          for _ in $(seq 60); do [ -s screens/widget.png ] && break; sleep 1; done
           sleep 1
           if [ "$RUNNER_OS" = Windows ]; then
-            powershell -Command 'Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $b = [Windows.Forms.SystemInformation]::VirtualScreen; $i = New-Object Drawing.Bitmap $b.Width, $b.Height; [Drawing.Graphics]::FromImage($i).CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size); $i.Save("pictures\desktop.png")'
+            powershell -Command 'Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $b = [Windows.Forms.SystemInformation]::VirtualScreen; $i = New-Object Drawing.Bitmap $b.Width, $b.Height; [Drawing.Graphics]::FromImage($i).CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size); $i.Save("screens\desktop.png")'
           else
-            screencapture -x pictures/desktop.png
+            screencapture -x screens/desktop.png
           fi
           sleep 10
           cat widget.log
@@ -57,9 +56,9 @@ jobs:
           running() { if [ "$RUNNER_OS" = Windows ]; then powershell -Command '(Get-CimInstance Win32_Process | ? { $_.CommandLine -like "*widget.py*" -and $_.Name -like "python*" }).ProcessId'; else pgrep -f '[Pp]ython.* widget\.py' || true; fi; }
           picture() {
             if [ "$RUNNER_OS" = Windows ]; then
-              powershell -Command 'Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $b = [Windows.Forms.SystemInformation]::VirtualScreen; $i = New-Object Drawing.Bitmap $b.Width, $b.Height; [Drawing.Graphics]::FromImage($i).CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size); $i.Save("pictures\'"$1"'.png")'
+              powershell -Command 'Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $b = [Windows.Forms.SystemInformation]::VirtualScreen; $i = New-Object Drawing.Bitmap $b.Width, $b.Height; [Drawing.Graphics]::FromImage($i).CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size); $i.Save("screens\'"$1"'.png")'
             else
-              screencapture -x "pictures/$1.png"
+              screencapture -x "screens/$1.png"
             fi
           }
           if [ "$RUNNER_OS" = Windows ]; then
@@ -205,4 +204,4 @@ jobs:
         if: always()
         with:
           name: pictures-${{ matrix.os }}
-          path: pictures/
+          path: screens/

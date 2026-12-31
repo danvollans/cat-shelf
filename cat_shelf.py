@@ -28,12 +28,15 @@ from pathlib import Path
 
 import pygame
 
+import get_pictures
+
 HERE = Path(__file__).resolve().parent
 DATA = Path(os.environ.get("CAT_SHELF_DATA") or HERE)       # your own setup; elsewhere when this is an installed package
 CONFIG = DATA / "shelves.json"
-CLIPS = HERE / "cat_clips"
-MODES = {"normal": CLIPS, "cartoon": HERE / "cat_clips_cartoon", "goblin": HERE / "goblin_clips"}      # who to show
-WHITE = {"normal": HERE / "cat_clips_white", "cartoon": HERE / "cat_clips_cartoon_white"}     # --look inverted
+PICTURES = get_pictures.PICTURES                            # not in Git: get_pictures.py downloads them
+CLIPS = PICTURES / "cat_clips"
+MODES = {"normal": CLIPS, "cartoon": PICTURES / "cat_clips_cartoon", "goblin": PICTURES / "goblin_clips"}      # who to show
+WHITE = {"normal": PICTURES / "cat_clips_white", "cartoon": PICTURES / "cat_clips_cartoon_white"}     # --look inverted
 SHELF = HERE / "shelf"        # pictures of the wood and the brackets, for --shelves project
 LONG_SHELF = 1.6              # from this many cat lengths, a drawn shelf gets three brackets
 FPS = 48                      # twice the 24 frames a second of the cat clips
@@ -1934,8 +1937,6 @@ def main():
     folder = MODES[args.mode]
     if args.look == "inverted":                             # the goblin keeps his own colours
         folder = WHITE.get(args.mode, folder)
-        if not (folder / "clips.json").exists():
-            ap.error(f"the pictures in {folder.name} are missing; get them with: git -C {HERE} pull")
     config = part_config(args.partial, percent) if args.partial else CONFIG
     if not config.exists() and not args.setup:
         print(f"Note: there is no {config.name} yet, so the shelves are in their default places. Add --setup to move them.")
@@ -1944,6 +1945,7 @@ def main():
         print("Note:", note)
     if layout and args.yarn == "on" and args.mode != "goblin" and not layout.ball:
         print("Note: no yarn, because", args.layout, "has no ball on a shelf in use.")
+    get_pictures.main()                    # the first time, and when they have changed
     pygame.display.init()                  # only what is needed: no sound setup
     pygame.font.init()
     pygame.key.set_repeat(300, 40)

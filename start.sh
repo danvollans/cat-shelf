@@ -125,6 +125,9 @@ start() {
         command -v mpv >/dev/null || die "The video player is missing. Install it with: sudo apt install -y mpv"
         [[ -r ${2:-} ]] || die "Say which video to play, for example: ${command##*/} video ~/cat.mp4"
     fi
+    if [[ ${1:-} != video ]]; then      # a video needs no pictures; the old cat plays on while new ones download
+        "$python" -u "$here/get_pictures.py" || die "The cat can't start without its pictures. Check the internet connection and try again."
+    fi
     find_screen || die "No desktop found. Log in to the desktop on the Pi itself, as $(id -un), and try again."
     stop
     # Keep an X11 desktop, such as the Orange Pi's, from going dark.

@@ -10,6 +10,11 @@ my_shelves.json
 *.max
 *.fbx
 
+# The pictures: get_pictures.py downloads them, because they are too big for Git
+/pictures/
+/pictures.new/
+/pictures-*.part
+
 .venv*/
 __pycache__/
 .DS_Store

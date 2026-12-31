@@ -15,7 +15,7 @@ The easiest way is the app from [Downloads](downloads.md): install it, and open 
 
 ### Or from Git
 
-You need [Git](https://git-scm.com/downloads) and [Python 3](https://www.python.org/downloads/). The first start installs the rest by itself, which takes a minute or two.
+You need [Git](https://git-scm.com/downloads) and [Python 3](https://www.python.org/downloads/). The first start installs the rest by itself and downloads the pictures (about 330 MB), which takes a few minutes.
 
 **On a Mac**, in Terminal:
 
