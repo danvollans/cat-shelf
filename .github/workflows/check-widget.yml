@@ -79,7 +79,9 @@ jobs:
           launch; sleep 12
           echo "started by the app: [$(running)]"; [ -n "$(running)" ]
           before=$(running)
-          launch; sleep 5                         # shows the menu of the one that runs
+          launch                                  # shows the menu of the one that runs, which tells the log a second later
+          for i in $(seq 30); do sleep 1; ! grep -q 'on the screen: ' widget.log || break; done
+          echo "the menu took $i seconds"
           picture menu
           echo "opened again: [$(running)]"; [ "$before" = "$(running)" ]
           cat widget.log
