@@ -37,6 +37,7 @@ These are previews on a pretend wall, made by the program itself.
 | Look up an option | [All options](options.md) |
 | See what the cats and the goblin do | [Characters](characters.md) |
 | Talk to the cat or the goblin | [Voice control](voice-control.md) |
+| Print the voice commands as a poster | [Voice command poster](poster.md) |
 | Run it over SSH or at power-on | [The start script](start-script.md) |
 | Run it on a small Pi, such as the Zero 2 W | [Looping videos](looping-videos.md) |
 | Let Claude make the video for you | [The Claude skill](claude-skill.md) |

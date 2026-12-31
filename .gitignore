@@ -17,3 +17,7 @@ __pycache__/
 # Voice control: your names, and the speech model that voice_setup.sh downloads
 voice.json
 voice/
+
+# Posters: they carry your names
+poster/*.pdf
+poster/*.html
