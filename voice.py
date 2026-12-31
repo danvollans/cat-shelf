@@ -10,6 +10,7 @@ cat_shelf.py runs this file as a program of its own, so that listening never slo
 """
 import argparse
 import json
+import math
 import os
 import re
 import subprocess
@@ -20,7 +21,9 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 CONFIG = HERE / "voice.json"
-MODEL = HERE / "voice" / "sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01"
+MODELS = HERE / "voice"
+BY_SOUND = MODELS / "sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20"                 # better at names, and from a distance
+BY_LETTER = MODELS / "sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01"         # better at some commands
 RATE = 16000
 CHILD = 1.25                    # a child's voice is about this much higher than those the recognizer learned from
 CHUNK = RATE // 10
@@ -32,10 +35,9 @@ DEFAULTS = {"normal": "cat", "cartoon": "cat", "goblin": "goblin",      # what e
             "microphone": "auto"}           # or a name, see wiki/voice-control.md
 
 # What you can say. The key is the action: do_jump and so on in cat_shelf.py.
-# Some phrases are wrong on purpose: that is how the recognizer tends to spell the right ones.
 ALL = {
     "shutdown": ["shut down", "shutdown", "turn off"],
-    "startup": ["start up", "startup", "start it up", "start top", "stark up", "start", "turn on"],
+    "startup": ["start up", "startup", "start it up", "start", "turn on"],
     "wakeup": ["wake up", "wake it up", "time to wake up"],         # from a long rest, and it brings the picture back too
 }
 CAT = {
@@ -43,22 +45,29 @@ CAT = {
     "basket": ["basket", "in the basket", "into the basket", "go hide", "hide"],
     "scratch": ["scratch", "scratch the wall", "scratch it"],
     "stretch": ["stretch", "do a stretch", "big stretch"],
-    "nap": ["take a nap", "nap time", "go to sleep", "go to bed", "take an app", "take a nab"],
-    "lick": ["lick your paw", "lick your paws", "clean your paw", "wash your paws", "lick", "like your paw", "lick your pa"],
-    "rest": ["sleep for a while", "for a while", "sleep for awhile", "sleep a while"],
+    "nap": ["take a nap", "nap time", "go to sleep", "go to bed"],
+    "lick": ["lick your paw", "lick your paws", "clean your paw", "wash your paws", "lick"],
+    "rest": ["sleep for a while", "for a while", "sleep a while"],
     "sit": ["sit down", "sit", "stay"],
     "yarn": ["yarn", "play with the yarn", "play with the ball", "get the ball"],
 }
 GOBLIN = {
-    "juggle": ["juggle", "juggle your knife", "jungle your knife", "throw your knife", "toss your knife",
-               "sit down", "sit"],                  # that is how he juggles,
-    "rest": ["chill for a while", "for a while", "chill for awhile", "chill", "chill out"],
-    "wakeup": ["do something", "do some thing", "do anything", "something", "some thing", "do sum thing",
-               "to something", "do some", "due something"] + ALL["wakeup"],
+    "juggle": ["juggle", "juggle your knife", "throw your knife", "toss your knife",
+               "sit down", "sit"],                  # that is how he juggles
+    "rest": ["chill for a while", "for a while", "chill", "chill out"],
+    "wakeup": ["do something", "do anything", "something"] + ALL["wakeup"],
     "stab": ["stab", "stab the air", "stab it", "attack", "fight"],
-    "flip": ["backflip", "back flip", "do a flip", "flip"],
-    "wheel": ["cartwheel", "cart wheel", "do a cartwheel"],
+    "flip": ["backflip", "do a backflip", "do a flip", "flip"],
+    "wheel": ["cartwheel", "do a cartwheel"],
     "portal": ["portal", "open a portal", "magic portal", "go through the portal", "teleport"],
+}
+MISHEARD = {
+    "startup": ["start top", "stark up"],
+    "nap": ["take an app", "take a nab"],
+    "lick": ["like your paw", "lick your pa"],
+    "juggle": ["jungle your knife"],
+    "flip": ["back flip"],
+    "wheel": ["cart wheel"],
 }
 COMMANDS = {"normal": {**CAT, **ALL}, "cartoon": {**CAT, **ALL}, "goblin": {**ALL, **GOBLIN}}
 
@@ -96,8 +105,55 @@ def plain(text):
     return re.sub(r"^hey ", "", " ".join(text.split()))
 
 
-def spellings(name, extra=()):
-    """The name as the recognizer might spell it: it knows sounds only by the way English writes them."""
+# How English letters usually sound, for names that the recognizer's dictionary lacks. The first match counts.
+LETTERS = [("tch", "CH"), ("sch", "S K"), ("igh", "AY"), ("ch", "CH"), ("sh", "SH"), ("th", "TH"), ("ph", "F"), ("wh", "W"),
+           ("ck", "K"), ("ng$", "NG"), ("qu", "K W"), ("kn", "N"), ("ee", "IY"), ("ea", "IY"), ("ie$", "IY"), ("ey$", "IY"),
+           ("ei", "EY"), ("ai", "EY"), ("ay", "EY"), ("oo", "UW"), ("ou", "AW"), ("ow$", "OW"), ("ow", "AW"), ("oa", "OW"),
+           ("oy", "OY"), ("oi", "OY"), ("au", "AO"), ("aw", "AO"), ("ue$", "UW"), ("ar", "AA R"), ("er", "ER"), ("ir", "ER"),
+           ("ur", "ER"), ("or", "AO R"), ("a$", "AH"), ("i$", "IY"), ("o$", "OW"), ("u$", "UW"), ("y$", "IY"), ("^y", "Y"),
+           ("c(?=[eiy])", "S"), ("x", "K S"), ("a(?=[^aeiouy]e$)", "EY"), ("i(?=[^aeiouy]e$)", "AY"),
+           ("o(?=[^aeiouy]e$)", "OW"), ("u(?=[^aeiouy]e$)", "UW"), ("(?<=[^aeiouy])e$", ""), ("a", "AE"), ("e", "EH"),
+           ("i", "IH"), ("o", "AA"), ("u", "AH"), ("y", "IH"), ("b", "B"), ("c", "K"), ("d", "D"), ("f", "F"), ("g", "G"),
+           ("h", "HH"), ("j", "JH"), ("k", "K"), ("l", "L"), ("m", "M"), ("n", "N"), ("p", "P"), ("q", "K"), ("r", "R"),
+           ("s", "S"), ("t", "T"), ("v", "V"), ("w", "W"), ("z", "Z")]
+
+
+def spell_out(word):
+    """A guess at the sounds of a word that is in no dictionary, such as a made-up name."""
+    word, out, at = re.sub(r"([^aeiou])\1", r"\1", word), [], 0
+    while at < len(word):
+        for letters, sounds in LETTERS:
+            found = re.compile(letters.lstrip("^")).match(word, at)
+            if found and not (letters[0] == "^" and at):
+                out += sounds.split()
+                at = found.end()
+                break
+        else:
+            at += 1
+    stress = iter("1" + "0" * len(out))         # the first vowel is the strong one
+    return [x + next(stress) if x[0] in "AEIOU" else x for x in out]
+
+
+def sounds(phrase, book):
+    out = []
+    for word in phrase.split():
+        halves = next(((word[:i], word[i:]) for i in range(3, len(word) - 2)
+                       if word[:i] in book and word[i:] in book), None)         # such as back and flip
+        out += book.get(word) or (book[halves[0]] + book[halves[1]] if halves else spell_out(word))
+    return out
+
+
+def called(name, book):
+    """The ways a name may sound after "hey", also when the h is lost across a room."""
+    out = [sounds(name, book)]
+    if re.search("g[eiy]", name):               # Gigi: as in giraffe, or as in gift?
+        out += [["G" if x == "JH" else x for x in out[0]], ["JH" if x == "G" else x for x in out[0]]]
+    out += [[x.replace("IY1", "IH1") for x in o] for o in out]
+    return [hey + o for o in out for hey in (["HH", "EY1"], ["EY1"], ["HH", "EH1"])]
+
+
+def spellings(name):
+    """The name as the recognizer that goes by letters might spell it."""
     swaps = [(r"y$", "ie"), (r"y$", "ee"), (r"y$", "i"), (r"ie$", "y"), (r"i$", "y"), (r"a$", "er"), (r"a$", "ah"),
              (r"([bdfgklmnprstz])\1", r"\1"), (r"([aeiou])([bdgklmnpt])([aeiouy])", r"\1\2\2\3"),
              (r"u", "oo"), (r"oo", "u"), (r"^z", "s"), (r"^c(?=[aou])", "k"), (r"^k", "c"), (r"ph", "f"),
@@ -108,74 +164,139 @@ def spellings(name, extra=()):
             other = re.sub(was, new, word)
             if other not in out:
                 out.append(other)
-    return list(dict.fromkeys(out[:14] + [plain(e) for e in extra if plain(e)]))
+    return out[:14]
 
 
 def keywords(mode, config):
     """[(phrase, action)]; the action of the name itself is "wake"."""
     name = plain(config[mode])
     like = {plain(k): v for k, v in config["sounds_like"].items()}
-    out = [("hey " + s, "wake") for s in spellings(name, like.get(name, ()))]
+    out = [(n, "wake") for n in [name] + [plain(e) for e in like.get(name, ()) if plain(e)]]
     for action, phrases in COMMANDS[mode].items():
         out += [(p, action) for p in phrases]
     return out
 
 
-def build(words):
-    import sentencepiece
-    import sherpa_onnx
-    pieces = sentencepiece.SentencePieceProcessor(model_file=str(MODEL / "bpe.model"))
-    lines, seen = [], set()
+def by_sound(words):
+    """Each phrase as the sounds it is made of, with its action and two numbers: how much the recognizer
+    helps it along, and how sure it must be."""
+    book = {}
+    for line in (BY_SOUND / "en.phone").read_text(encoding="utf-8").splitlines():
+        word, *how = line.split()
+        book.setdefault(word.lower(), how)
     for phrase, action in words:
-        tokens = " ".join(pieces.encode(phrase.upper(), out_type=str))
-        if tokens not in seen and "<unk>" not in tokens:
-            seen.add(tokens)
-            lines.append(f"{tokens} :2.0 #0.05 @{action}")
-    part = lambda kind: str(MODEL / f"{kind}-epoch-12-avg-2-chunk-16-left-64.int8.onnx")
-    listfile = MODEL.parent / f"keywords-{os.getpid()}.txt"         # the recognizer wants them in a file
-    listfile.write_text("\n".join(lines) + "\n")
+        if action == "wake":
+            yield from ((how, action, 3.0, 0.02) for how in called(phrase, book))
+        else:
+            yield sounds(phrase, book), action, 1.5, 0.05
+
+
+def by_letter(words):
+    """The same as pieces of written words. MISHEARD holds what this one makes of some phrases."""
+    import sentencepiece
+    pieces = sentencepiece.SentencePieceProcessor(model_file=str(BY_LETTER / "bpe.model"))
+    actions = {a for _, a in words}
+    for phrase, action in words + [(p, a) for a, phrases in MISHEARD.items() if a in actions for p in phrases]:
+        for text in ["hey " + n for n in spellings(phrase)] if action == "wake" else [phrase]:
+            yield pieces.encode(text.upper(), out_type=str), action, 2.0, 0.05
+
+
+def build(model, phrases):
+    import sherpa_onnx
+    lines = {}
+    for how, action, help_along, sure in phrases:
+        if "<unk>" not in how:
+            lines.setdefault(" ".join(how), f"{' '.join(how)} :{help_along} #{sure} @{action}")
+    part = lambda kind: str(next(iter(sorted(model.glob(f"{kind}-*chunk-16-left-64.int8.onnx"))), None)
+                            or next(model.glob(f"{kind}-*chunk-16-left-64.onnx")))
+    listfile = MODELS / f"keywords-{os.getpid()}.txt"               # the recognizer wants them in a file
+    listfile.write_text("\n".join(lines.values()) + "\n", encoding="utf-8")
     try:
         return sherpa_onnx.KeywordSpotter(
-            tokens=str(MODEL / "tokens.txt"), encoder=part("encoder"), decoder=part("decoder"), joiner=part("joiner"),
+            tokens=str(model / "tokens.txt"), encoder=part("encoder"), decoder=part("decoder"), joiner=part("joiner"),
             keywords_file=str(listfile), num_threads=1, max_active_paths=8)
     finally:
         listfile.unlink()
 
 
+class Loudness:
+    """Turns quiet voices up, and loud ones down, to the loudness the recognizer learned from."""
+    VOICE, NOISE = 0.10, 0.012              # how loud a voice should become, and at most the noise of an empty room
+
+    def __init__(self, most=100):
+        self.most, self.gain, self.voice, self.quiet = most, 1.0, 0.0, []
+
+    def __call__(self, samples):
+        import numpy as np
+        samples = samples - samples.mean()
+        level = float(np.sqrt((samples ** 2).mean()))
+        self.voice = max(level, 0.97 * self.voice)          # follows a voice at once, and forgets it in a few seconds
+        self.quiet = (self.quiet + [level])[-50:]           # the quietest moments of 5 seconds are the room itself
+        room = sorted(self.quiet)[len(self.quiet) // 5]
+        gain = min(self.VOICE / max(self.voice, 1e-6), max(1.0, self.NOISE / max(room, 1e-6)), self.most)
+        slope, self.gain = np.linspace(self.gain, gain, len(samples), dtype=np.float32), gain
+        return np.clip(samples * slope, -1, 1)
+
+
 class Hearing:
     """Feed it sound, get back "wake" and the names of actions.
 
-    It listens twice: to the sound as it is, and slowed down, which turns a child's voice into a deeper one.
+    Two recognizers listen, because each catches what the other misses. Both listen twice: to the sound as it is,
+    and slowed down, which turns a child's voice into a deeper one.
     """
 
     def __init__(self, words):
-        self.spotter = build(words)
+        from concurrent.futures import ThreadPoolExecutor
+        self.spotters = [build(BY_SOUND, by_sound(words)), build(BY_LETTER, by_letter(words))]
+        self.pool = ThreadPoolExecutor(len(self.spotters))          # each on a processor core of its own
+        self.load = 0.0                                             # part of the time that listening takes
         self.clear()
 
     def clear(self):
-        self.streams = [(self.spotter.create_stream(), rate) for rate in (RATE, round(RATE / CHILD))]
+        self.streams = [[(s.create_stream(), rate) for rate in (RATE, round(RATE / CHILD))] for s in self.spotters]
         self.time, self.last = 0.0, {}
+        self.loudness = Loudness()
 
     def feed(self, samples):
+        began, long = time.perf_counter(), len(samples) / RATE
+        self.time += long
+        samples = self.loudness(samples)
         out = []
-        self.time += len(samples) / RATE
-        for stream, rate in self.streams:
+        for found in self.pool.map(lambda pair: self.spot(*pair, samples), zip(self.spotters, self.streams)):
+            for word in found:
+                if self.time - self.last.get(word, -9) > 1.5:       # not the same word from each of them
+                    out.append(word)
+                self.last[word] = self.time
+        self.load = 0.98 * self.load + 0.02 * (time.perf_counter() - began) / long
+        if self.load > 0.8 and len(self.spotters) > 1:              # rather hear a little less than fall behind
+            self.spotters.pop()
+            self.streams.pop()
+            self.load = 0.0
+            say("# this computer is busy: listening with one recognizer instead of two")
+        return out
+
+    @staticmethod
+    def spot(spotter, streams, samples):
+        out = []
+        for stream, rate in streams:
             stream.accept_waveform(rate, samples)       # a lower rate than the real one means: play it slower
-            while self.spotter.is_ready(stream):
-                self.spotter.decode_stream(stream)
-                found = self.spotter.get_result(stream).strip()
+            while spotter.is_ready(stream):
+                spotter.decode_stream(stream)
+                found = spotter.get_result(stream).strip()
                 if found:
-                    self.spotter.reset_stream(stream)
-                    if self.time - self.last.get(found, -9) > 1.5:      # not the same word from both
-                        out.append(found)
-                    self.last[found] = self.time
+                    spotter.reset_stream(stream)
+                    out.append(found)
         return out
 
 
 def find_microphone():
     """The first USB microphone, or else the first of any kind. On a Mac, the one chosen in its settings."""
     if not LINUX:
-        return USUAL
+        import sounddevice
+        try:
+            return f"{USUAL}, {sounddevice.query_devices(kind='input')['name']}"
+        except (sounddevice.PortAudioError, ValueError):
+            return None
     listed = subprocess.run(["arecord", "-l"], capture_output=True, text=True, env={**os.environ, "LC_ALL": "C"}).stdout
     cards = re.findall(r"^card \d+: (\S+) \[(.*?)\], device (\d+): (.*)$", listed, re.M)
     if not cards:
@@ -202,11 +323,18 @@ def record(microphone):
     else:
         import sounddevice
         try:
-            with sounddevice.RawInputStream(RATE, CHUNK, None if microphone == USUAL else microphone, 1, "int16") as stream:
+            with sounddevice.RawInputStream(RATE, CHUNK, None if microphone.startswith(USUAL) else microphone, 1, "int16") as stream:
                 while True:
                     yield bytes(stream.read(CHUNK)[0])
         except (sounddevice.PortAudioError, ValueError) as e:       # unplugged, or no such microphone
             say(f"# {e}")
+
+
+def meter(level, gain):
+    """One line that shows how loud it is, for trying the microphone."""
+    db = 20 * math.log10(max(level, 1e-5))
+    bar = "#" * max(0, min(30, round((db + 70) / 2)))
+    print(f"\r  volume {db:4.0f} dB [{bar:<30}] made {gain:3.0f} times louder ", end="", flush=True)
 
 
 def listen(mode, parent=None):
@@ -214,6 +342,7 @@ def listen(mode, parent=None):
     import numpy as np
     config = settings()
     hearing, told, hint = Hearing(keywords(mode, config)), None, False
+    peak = 0.0
     while True:
         microphone = find_microphone() if config["microphone"] == "auto" else config["microphone"]
         state = f"# listening on {microphone}" if microphone else "# no microphone found; plug one in"
@@ -231,8 +360,15 @@ def listen(mode, parent=None):
                     hint = True
                     say("# only silence so far: is the microphone switched off?" + ("" if LINUX else
                         " On a Mac, allow it for the terminal app in System Settings > Privacy & Security > Microphone."))
-                for word in hearing.feed(sound.astype(np.float32) / 32768):
-                    say(word)
+                sound = sound.astype(np.float32) / 32768
+                words = hearing.feed(sound)
+                if not parent and sys.stdout.isatty():
+                    peak = max(0.8 * peak, float(np.sqrt((sound ** 2).mean())))
+                    meter(peak, hearing.loudness.gain)
+                    if words:
+                        print("\r" + " " * 78, end="\r")
+                for word in words:
+                    say(f"{word}    (volume {20 * math.log10(max(peak, 1e-5)):.0f} dB)" if peak else word)
             told = None
             say("# the microphone stopped; trying again")
         time.sleep(3)                       # unplugged, or not there yet at power-on
@@ -274,8 +410,8 @@ def missing():
     from importlib.util import find_spec
     from shutil import which
     needed = ["sherpa_onnx", "sentencepiece", "numpy"] + ([] if LINUX else ["sounddevice"])
-    if not all(find_spec(m) for m in needed) or not (MODEL / "tokens.txt").exists():
-        return f"Voice control is not installed yet. Run this once: {HERE / 'voice_setup.sh'}"
+    if not all(find_spec(m) for m in needed) or not all((m / "tokens.txt").exists() for m in (BY_SOUND, BY_LETTER)):
+        return f"Voice control is not installed yet, or an update needs a new part. Run this once: {HERE / 'voice_setup.sh'}"
     if LINUX and not which("arecord"):
         return "The recording program is missing. Install it with: sudo apt install -y alsa-utils"
 
