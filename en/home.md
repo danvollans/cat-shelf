@@ -29,6 +29,7 @@ These are previews on a pretend wall, made by the program itself.
 
 | If you want to | Read |
 | --- | --- |
+| Install it, without Git or Python | [Downloads](downloads.md) |
 | Set it up for the first time | [Getting started](getting-started.md) |
 | Set it up on an Orange Pi | [Orange Pi setup](orange-pi.md) |
 | Line the picture up with your shelves | [Setup on the wall](setup-on-the-wall.md) |

@@ -11,6 +11,10 @@ The cat can also live on your computer. It sits on one or two shelves on top of 
 
 ## Start it
 
+The easiest way is the app from [Downloads](downloads.md): install it, and open **Cat Shelf**. Everything is in it, voice control too. The names it listens to are under **Change their names...** in its menu.
+
+### Or from Git
+
 You need [Git](https://git-scm.com/downloads) and [Python 3](https://www.python.org/downloads/). The first start installs the rest by itself, which takes a minute or two.
 
 **On a Mac**, in Terminal:
