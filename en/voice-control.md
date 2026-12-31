@@ -5,7 +5,7 @@ published: true
 editor: markdown
 ---
 
-With `--voice on` and a microphone, the cat or the goblin listens to its name and does what you say. It works with the live program only, not with [looping videos](looping-videos.md), and it is off unless you ask for it.
+With `--voice on` and a microphone, the cat or the goblin listens to its name and does what you say. It works with the live program and the [desktop widget](desktop-widget.md) only, not with [looping videos](looping-videos.md), and it is off unless you ask for it.
 
 Everything is recognized on the board itself. No sound is saved, and none is sent anywhere.
 
