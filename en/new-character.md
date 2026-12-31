@@ -9,33 +9,22 @@ A character can be a **module**: one folder with its pictures, its moves, its na
 
 Only add modules that you trust. They can hold Python code, which runs as a part of this program. If you share one, make sure that you may share the character and the model in it.
 
-## Use a module
+To play a finished module, see [Load a character module](modules.md). This page is about making one.
 
-```bash
-python3 characters.py add robot.character      # add one, or the moves in the file to the one that is there
-python3 characters.py                          # list what is there
-python3 cat_shelf.py --mode robot              # play it
-python3 cat_shelf.py --mode robot --voice on   # it listens for its own name and commands
-python3 characters.py remove robot
-```
+## Start from Zap, in a repository of your own
 
-With the Debian package it is `cat-shelf characters add robot.character`. The desktop widget shows the module in its menu, under **Character**.
+A module is built apart from cat shelf, in its own repository. [cat-shelf-zap](https://github.com/danvollans/cat-shelf-zap) holds everything for one character, and builds and publishes it on GitHub, so it is a good one to copy.
 
-A module in a Git repository can be cloned right into place:
+1. Open [cat-shelf-zap](https://github.com/danvollans/cat-shelf-zap) and choose **Fork**. Give the fork the name of your character.
+2. In your fork, open the **Actions** tab and switch the workflows on. GitHub keeps them off in a new fork.
+3. Get it on your computer: `git clone https://github.com/YOU/YOUR-FORK.git`
+4. In `module/character.json`, give it its own `mode`, `name`, `title` and `commands`. The file is called after its `mode`, such as `robot.character`.
+5. Change how it looks in `render/zap_rig.py` and how it moves in `render/zap_clips.py`. It needs a move called `idle` and one for each command. Then take Zap's own things out: his lightning and comic bubble in `render/pack_zap.py`, and his flying and waking up in `module/character.py`.
+6. Make small pictures and look at them in the [test window](#try-it-while-it-is-being-made): `./build.sh --draft`. The file is in `build/`.
+7. When it is good, commit and push. GitHub draws the full-size pictures and makes your character do every move in cat shelf.
+8. To publish it, choose **Actions > Build > Run workflow** and type a version number, such as `1.0.0`. The `.character` file is then under **Releases**, for anyone to load.
 
-```bash
-git clone ADDRESS characters/robot
-```
-
-The folder for modules is next to the program when it comes from Git. The installed apps have it with their settings:
-
-| Installed with | Folder |
-| --- | --- |
-| Mac app | `~/Library/Application Support/Cat Shelf/characters` |
-| Windows app | `%LOCALAPPDATA%\Cat Shelf Settings\characters` |
-| Debian package | `~/.local/share/cat-shelf/characters` |
-
-To call it something else, add its mode to `voice.json`, as for the others: `"robot": "ziggy"`. The yarn, the basket and the inverted look are only for the cats.
+Your character does not have to be drawn like Zap. Any way of making pictures works, as long as the result has what is listed under [What is in a module](#what-is-in-a-module).
 
 ## Try it while it is being made
 
@@ -101,4 +90,8 @@ python3 characters.py pack FOLDER --only dance    # one move
 
 ## When it is finished
 
-Make the file once more with full-size pictures, and give it to the program with `characters.py add`. The posters and the installers hold only the program's own characters.
+Make the file once more with full-size pictures and [load it](modules.md). Cat shelf does not have to be built again for a new module, or for a new version of one.
+
+A folder that holds a finished module, with its pictures, can also go right into `characters/`. A Git repository can be cloned there.
+
+The installers of cat shelf can bring finished modules along: [release/README.md](https://github.com/danvollans/cat-shelf/blob/main/release/README.md) says how.
