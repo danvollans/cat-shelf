@@ -48,7 +48,7 @@ They are all in one menu: click the cat's head in the menu bar at the top of a M
 
 | In the menu | What it does |
 | --- | --- |
-| Character | Black cat, cartoon cat or goblin |
+| Character | Black cat, cartoon cat, goblin or a module. **Load a module...** adds one, see below. |
 | Shelves | One or two |
 | Size | Small, medium or large |
 | Screen | Which screen it is on, if you have more than one |
@@ -75,6 +75,18 @@ It remembers them in `widget.json`. You can also give them in a terminal, for ex
 | `--yarn` | `on`, `off` |
 
 A cat that is already there changes at once. The basket needs a shelf of about one and a half cat lengths, or almost two if there is only one shelf. Shorter ones go without.
+
+## Load a module
+
+A module is another character in one file, such as `zap.character`. Choose **Character > Load a module...** in the menu and pick the file. The character comes at once, and is in the **Character** list from then on. Only load modules from people you trust, because they can hold program code.
+
+The widget keeps its own copy, so you can delete the file you loaded. It remembers who was there when the computer starts again. If the copy is gone by then, the black cat comes instead. To get a new version, load its file in the same way.
+
+The copies are in a folder `characters`, one folder for each. Delete that folder to get rid of a module, then quit the cat and open it again:
+
+- App on a Mac: `~/Library/Application Support/Cat Shelf/characters`
+- App on Windows: `%LOCALAPPDATA%\Cat Shelf Settings\characters`
+- From Git: `characters` in the cat-shelf folder
 
 ## Voice control
 

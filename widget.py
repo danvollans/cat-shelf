@@ -31,10 +31,10 @@ os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 os.environ["SDL_VIDEODRIVER"] = "dummy"     # pygame only paints here; Qt shows the result
 
 import pygame
-from PySide6.QtCore import QEvent, QLockFile, QPoint, QPointF, QRect, QRectF, Qt, QTimer
+from PySide6.QtCore import QEvent, QLockFile, QPoint, QPointF, QRect, QRectF, QStandardPaths, Qt, QTimer
 from PySide6.QtGui import QAction, QActionGroup, QColor, QFont, QIcon, QImage, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
-from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QPushButton, QSystemTrayIcon, QWidget
+from PySide6.QtWidgets import QApplication, QFileDialog, QMenu, QMessageBox, QPushButton, QSystemTrayIcon, QWidget
 
 import cat_shelf
 import characters
@@ -512,8 +512,11 @@ class Widget:
             group = QActionGroup(sub)
             for text, on, do in items:
                 choice(sub, text, on, lambda _, do=do: do(), group=group)
-        submenu("Character", [(name, s["character"] == key, lambda key=key: self.change(character=key))
+            return sub
+        who = submenu("Character", [(name, s["character"] == key, lambda key=key: self.change(character=key))
                               for key, name in everyone().items()])
+        who.addSeparator()
+        who.addAction("Load a module...").triggered.connect(self.choose_module)
         submenu("Shelves", [("One", s["shelves"] == 1, lambda: self.change(shelves=1)),
                             ("Two", s["shelves"] == 2, lambda: self.change(shelves=2))])
         submenu("Size", [(name, abs(s["size"] - size) < 0.005, lambda size=size: self.change(size=size))
@@ -539,6 +542,26 @@ class Widget:
             choice(menu, "Start when I log in", widget_app.at_login(), self.set_at_login)
         choice(menu, "In front of other windows", s["in_front"], lambda on: self.change(in_front=on))
         menu.addAction("Quit").triggered.connect(self.app.quit)
+
+    def choose_module(self):
+        """Ask for a .character file."""
+        if self.come_forward:
+            self.come_forward()
+        downloads = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DownloadLocation)
+        file, _ = QFileDialog.getOpenFileName(None, "Load a module (only from people you trust)", downloads, "Characters (*.character)")
+        if file:
+            self.load_module(file)
+
+    def load_module(self, file):
+        """Keep a copy of a .character file in characters/, and show who is in it, now and after a restart."""
+        if self.busy:                                   # the pictures of the one before are still being read
+            return QTimer.singleShot(300, lambda: self.load_module(file))
+        try:
+            mode = characters.about(characters.take(file))["mode"]
+        except (OSError, ValueError, KeyError, TypeError) as e:
+            return self.tell(f"{Path(file).name} could not be loaded: {e}")
+        self.frames_from = self.ears_for = None         # it may be a new version of the one that is there
+        self.change(character=mode)
 
     def set_at_login(self, on):
         try:
@@ -598,6 +621,16 @@ class Widget:
         try:
             self.put_away()
             self.make()
+        except Exception as e:
+            mode = self.settings["character"]
+            if mode in CHARACTERS:
+                raise
+            print(f"The module {mode} does not work: {type(e).__name__}: {e}")      # pictures that are gone, for example
+            self.put_away()
+            self.frames_from = None
+            self.change(character="normal")             # comes right after this, because it is still busy
+            QTimer.singleShot(0, lambda: self.tell(f'The module "{mode}" does not work, so the black cat is here instead. '
+                                                   "Load its file again to repair it."))
         finally:
             self.busy = False
         if self.again:

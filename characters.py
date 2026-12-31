@@ -194,9 +194,6 @@ def main():
                 raise ValueError(f"{folder} is a Git copy or a link: remove it by hand, so that no work is lost")
             shutil.rmtree(folder)
             print(f"Removed {args.name}.")
-            names = DATA / "voice.json"
-            if names.exists() and f'"{args.name}"' in names.read_text(encoding="utf-8"):
-                print(f"Now take its line out of {names} too, or voice control will not know what to make of it.")
         else:
             for mode, folder in find(quiet=False).items():
                 print(f"--mode {mode}    {title(folder)}: {', '.join(about(folder)['commands'])}")

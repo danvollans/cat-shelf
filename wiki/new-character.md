@@ -19,7 +19,7 @@ python3 cat_shelf.py --mode robot --voice on   # it listens for its own name and
 python3 characters.py remove robot
 ```
 
-With the Debian package it is `cat-shelf characters add robot.character`. The desktop widget shows the module in its menu, under **Character**.
+With the Debian package it is `cat-shelf characters add robot.character`. In the desktop widget, choose **Character > Load a module...** in its menu instead.
 
 A module in a Git repository can be cloned right into place:
 

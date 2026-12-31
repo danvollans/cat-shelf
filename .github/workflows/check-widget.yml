@@ -202,6 +202,42 @@ jobs:
                   assert first == in_front and through
           cat.close()
           END
+      - name: Load a module, and start with it again until it is gone
+        run: |
+          python=$([ "$RUNNER_OS" = Windows ] && echo .venv/Scripts/python.exe || echo .venv/bin/python)
+          cat > module.py <<'END'
+          import json, sys, zipfile
+          import cat_shelf, characters, widget
+          folder = cat_shelf.MODES["cartoon"]                       # one picture of the cat is enough of a character
+          meta = json.loads((folder / "clips.json").read_text())
+          clip = next(iter(meta["clips"].values()))[:1]
+          with zipfile.ZipFile("robot.character", "w") as z:
+              z.writestr("character.json", json.dumps({"mode": "robot", "name": "robo", "commands": {"wave": ["wave"]}}))
+              z.writestr("clips.json", json.dumps({**meta, "clips": {"idle": clip}}))
+              z.write(folder / clip[0]["file"], clip[0]["file"])
+          app = widget.App([])
+          app.setQuitOnLastWindowClosed(False)
+          widget.pygame.display.init()
+          widget.pygame.font.init()
+          widget.pygame.display.set_mode((16, 16))
+          cat = widget.Widget(app, widget.load())
+          cat.rebuild()
+          print("started with", cat.settings["character"])
+          assert cat.settings["character"] == sys.argv[1]
+          if sys.argv[2:]:
+              widget.QFileDialog.getOpenFileName = staticmethod(lambda *_: ("robot.character", ""))
+              cat.fill_menu()
+              who = next(a.menu() for a in cat.menu.actions() if a.text() == "Character")
+              next(a for a in who.actions() if a.text() == "Load a module...").trigger()
+              assert cat.settings["character"] == "robot" and cat.overlay.glass.frames.folder.name == "robot"
+          cat.close()
+          END
+          $python widget.py --help > /dev/null
+          echo '{"character": "cartoon"}' > widget.json
+          $python module.py cartoon load
+          $python module.py robot
+          rm -r characters/robot
+          $python module.py normal
       - uses: actions/upload-artifact@v4
         if: always()
         with:

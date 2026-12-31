@@ -9,6 +9,7 @@ All of it happens on this computer: no sound is saved or sent anywhere.
 cat_shelf.py runs this file as a program of its own, so that listening never slows the picture.
 """
 import argparse
+import difflib
 import json
 import math
 import os
@@ -95,6 +96,9 @@ def modules():
         add(folder)
 
 
+GONE = set()                    # names in voice.json without a module, which were told
+
+
 def settings(path=CONFIG):
     """The names and the rest from voice.json. Raises ValueError with a message for people."""
     modules()
@@ -106,6 +110,11 @@ def settings(path=CONFIG):
             raise ValueError(f"{path.name} has a typing mistake: {e}")
         if not isinstance(mine, dict):
             raise ValueError(f"{path.name} must look like voice_example.json")
+        for name in [k for k, v in mine.items() if k not in DEFAULTS and isinstance(v, str) and not difflib.get_close_matches(k, DEFAULTS)]:
+            if name not in GONE:
+                GONE.add(name)
+                print(f"Note: {path.name} has a name for {name}, and no module of that name is there.", file=sys.stderr)
+            del mine[name]
         unknown = sorted(set(mine) - set(DEFAULTS))
         if unknown:
             raise ValueError(f"{path.name}: I don't know {', '.join(unknown)}. Use {', '.join(DEFAULTS)}.")
