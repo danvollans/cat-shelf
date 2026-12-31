@@ -244,6 +244,9 @@ class Cat:
     called = listening = False      # its name was heard; it is now waiting for a command
     patience = settle = 0.0         # seconds left to say a command, and to correct one
     wish = None                     # the command it will follow
+    rested = False                  # had a long sleep: skip the next nap
+    resting, mood = False, None     # told to rest until it is woken, and what is drawn over its head then
+    UNSURE = {"jump", "nap", "juggle"}      # may be the start of "jump into the basket" or "go to sleep for a while"
 
     def __init__(self, shelves, size, frames, on_screen=lambda x, y: True, ball=None):
         """shelves: [((x,y),(x,y)), ...] left to right in wall units; size: body length;
@@ -436,8 +439,10 @@ class Cat:
     # -- voice control --
     def can(self):
         """The commands this wall has room for."""
+        if self.resting:                                # nothing else gets it up
+            return {"wakeup"}
         self.round(None)                                # works out where there is room to scratch
-        return {"lick", "stretch", "nap", "sit"} | ({"scratch"} if self.walls else set()) | \
+        return {"lick", "stretch", "nap", "sit", "rest"} | ({"scratch"} if self.walls else set()) | \
             ({"yarn"} if self.spot is not None else set()) | ({"basket"} if self.basket else set()) | \
             ({"jump"} if len(self.shelves) > 1 else set())
 
@@ -448,8 +453,27 @@ class Cat:
 
     def command(self, action):
         """Someone said what to do. "Jump" gives way to the rest of "jump into the basket"."""
-        if self.called and action in self.can() and self.wish in (None, "jump"):
-            self.wish, self.settle = action, 0.7
+        if self.called and action in self.can() and action != self.wish and (self.wish is None or self.wish in self.UNSURE):
+            self.wish, self.settle = action, 1.3 if action in ("nap", "juggle") else 0.7
+
+    def wake(self):
+        """Get up now, without having been called."""
+        if self.resting:
+            self.called, self.wish, self.settle = True, "wakeup", 0.0
+
+    def rest(self, clip, mood):
+        """Do the same thing over and over until someone says to wake up."""
+        self.mood = mood
+        n, i, up = self.frames.count[clip], 0, False
+        while not up or i:                              # ends where the clip does, or it would jolt
+            yield from self.play(clip, [i])
+            i = (i + 1) % n
+            up = self.called and self.wish is not None and self.settle <= 0
+            if self.called and self.wish is None and self.patience <= 0:
+                self.called = False
+            self.listening = self.called and not up     # once it knows, it hurries to the end
+        self.called = self.listening = self.resting = False
+        self.wish = self.mood = None
 
     def check(self):
         """Called between moves, where it can stop without a jolt."""
@@ -482,6 +506,16 @@ class Cat:
                     yield from getattr(self, "do_" + wish)()
             except Called:
                 pass
+
+    def do_rest(self):
+        """Sleep for as long as it takes."""
+        self.resting = True
+        yield from self.stand()
+        yield from self.play("lie_down")
+        yield from self.rest("sleep", "zzz")
+        self.rested = True
+        yield from self.play("lie_down", range(self.frames.count["lie_down"] - 1, -1, -1))
+        yield from self.stretch()
 
     def do_sit(self):
         yield from self.sit()
@@ -728,6 +762,9 @@ class Cat:
         yield from self.sit()
         while True:
             for last in self.round(last):
+                if last == "nap" and self.rested:
+                    self.rested = False
+                    continue
                 try:
                     self.check()
                     yield from getattr(self, "do_" + last)()
@@ -934,7 +971,7 @@ class Goblin(Cat):
 
     # -- voice control --
     def can(self):
-        return {"juggle", "stab", "flip", "wheel", "portal"}
+        return {"wakeup"} if self.resting else {"juggle", "stab", "flip", "wheel", "portal", "rest"}
 
     def attend(self):
         """He listens as he is, sitting or standing."""
@@ -947,6 +984,14 @@ class Goblin(Cat):
     def do_juggle(self):
         yield from self.sit()
         yield from self.play("toss")
+
+    def do_rest(self):
+        """Sit there tossing the knife, in a bad mood, for as long as it takes."""
+        self.resting = True
+        yield from self.sit()
+        yield from self.rest("toss", "angry")
+        yield from self.stand()                         # something else at once, or nobody sees that he heard it
+        yield from self.trick()
 
     def do_stab(self):
         yield from self.stand()
@@ -1026,6 +1071,7 @@ class App:
                  inverted=False, yarn=False, side=None, percent=PERCENT, ears=None, seconds=6):
         self.ears, self.seconds = ears, seconds     # voice control, and how long it waits for a command
         self.asleep, self.open, self.fade, self.sign = False, 0.0, None, None
+        self.clock, self.comics = 0.0, {}           # for what is drawn over a resting character's head
         self.project = project              # draw the shelves too, for a wall without any
         self.inverted = inverted            # a black wall and a white cat, for a dark room
         self.yarn, self.most = yarn, None
@@ -1321,13 +1367,49 @@ class App:
                 new.append(self.draw_sign(new[-1]))
             else:
                 self.sign = None
+                if self.cat.mood:
+                    new.append(self.draw_mood())
         pygame.display.update([r.move(self.left, 0) for r in self.dirty + new])
         self.dirty = new
 
+    def cat_pixels(self):
+        """The cat's length on the screen, where it is now."""
+        a, b = (mat_apply(self.to_screen, self.cat.x + k * self.cat.size, self.cat.y) for k in (0, 1))
+        return math.dist(a, b)
+
+    def draw_mood(self):
+        """Comic signs over a character that rests: Zs for a sleeping cat, a cross scribble for the goblin."""
+        c, size, screen = self.cat, self.cat_pixels(), self.screen.get_rect()
+        px, py = mat_apply(self.to_screen, c.x, c.y)
+        ahead = 1 if c.right else -1
+        if c.mood == "angry":
+            wide = round(0.88 * size)
+            side = 1 if px + 1.12 * size < self.w else -1           # beside the hood, clear of the flying knife
+            pictures = self.comics.get(("angry", wide, side))
+            if not pictures:
+                pictures = self.comics["angry", wide, side] = [angry_bubble(wide, i, side < 0) for i in range(4)]
+            img = pictures[int(self.clock * 7) % 4]
+            shake = 0.012 * size * math.sin(self.clock * 23) * (self.clock % 2.4 < 0.7)     # a fit of temper now and then
+            at = img.get_rect(center=(round(px + side * 0.68 * size + shake), round(py - 1.06 * size))).clamp(screen)
+            self.screen.blit(img, at)
+            return at
+        x, y = px + ahead * 0.22 * size, py - 0.42 * size           # just above the sleeping head
+        rise = min(0.85 * size, max(0.3 * size, y - 0.15 * size))
+        lean = ahead if screen.left < x + ahead * 0.6 * size < screen.right else -ahead
+        box = None
+        for i in range(3):
+            t = (self.clock / 3.6 + i / 3) % 1
+            tall = max(8, 2 * round((0.13 + 0.17 * t) * size / 2))
+            img = self.comics.get(("z", tall)) or self.comics.setdefault(("z", tall), comic_z(tall))
+            img.set_alpha(round(255 * min(1, 6 * t, 5 * (1 - t))))
+            at = img.get_rect(center=(round(x + lean * (0.42 * t + 0.05 * math.sin(7 * t)) * size), round(y - rise * t)))
+            self.screen.blit(img, at)
+            box = at.union(box) if box else at
+        return box.clip(screen)
+
     def draw_sign(self, box):
         """A small bubble over its head: "?" while it listens, "!" once it knows what to do."""
-        (ax, ay), (bx, by) = (mat_apply(self.to_screen, self.cat.x + k * self.cat.size, self.cat.y) for k in (0, 1))
-        size = max(24, round(0.3 * math.hypot(bx - ax, by - ay)))
+        size = max(24, round(0.3 * self.cat_pixels()))
         x, y = box.centerx + (0.45 if self.cat.right else -0.45) * box.w, box.top - 0.35 * size
         if self.sign:                                   # glides along, so that it does not shake with every picture
             x, y = lerp(self.sign[0], x, 0.12), lerp(self.sign[1], y, 0.12)
@@ -1352,11 +1434,13 @@ class App:
             if not self.asleep:
                 self.cat.call(self.seconds)
         elif self.asleep:
-            if word == "startup" and self.open > 0:
+            if word in ("startup", "wakeup") and self.open > 0:
                 self.asleep, self.fade, self.open, self.sign = False, None, 0.0, None
                 self.screen.blit(self.back, (0, 0))
                 pygame.display.flip()
                 self.dirty = []
+                if word == "wakeup":
+                    self.cat.wake()
         elif word == "shutdown":
             if self.cat.called:
                 self.asleep, self.open = True, 0.0
@@ -1625,6 +1709,7 @@ class App:
 
     def step(self, dt):
         self.open -= dt
+        self.clock += dt
         for word in self.ears.words() if self.ears else ():
             self.hear(word)
         if self.asleep:
@@ -1656,6 +1741,59 @@ def put(where, img, scale, lean, x, y):
     if abs(lean) > 0.003:
         img = pygame.transform.rotozoom(img, -math.degrees(lean), 1)
     where.blit(img, (round(x - img.get_width() / 2), round(y - img.get_height() / 2)))
+
+
+def comic_z(tall):
+    """A fat slanted Z with a black outline, as in a comic."""
+    k = 4 * tall
+    img = pygame.Surface((k, k), pygame.SRCALPHA)
+    shape = [(.24, .20), (.84, .14), (.82, .34), (.50, .64), (.80, .62), (.77, .83), (.17, .86), (.19, .66), (.50, .36), (.22, .38)]
+    shape = [(x * k, y * k) for x, y in shape]
+    for colour, r in (((255, 255, 255), 0.095), ((20, 18, 26), 0.07)):     # the white rim shows it on a black wall
+        for a, b in zip(shape, shape[1:] + shape[:1]):
+            thick_line(img, colour, [a, b], r * k)
+    pygame.draw.polygon(img, (150, 205, 255), shape)
+    return pygame.transform.smoothscale(img, (tall, tall))
+
+
+def thick_line(img, colour, points, r):
+    """A line with round ends and joints."""
+    for (ax, ay), (bx, by) in zip(points, points[1:]):
+        n = max(1, int(math.dist((ax, ay), (bx, by)) / max(1, 0.25 * r)))
+        for i in range(n + 1):
+            pygame.draw.circle(img, colour, (lerp(ax, bx, i / n), lerp(ay, by, i / n)), r)
+
+
+def angry_bubble(wide, turn, mirror):
+    """A thought too rude to print: a lumpy bubble with a black scribble in it. Each turn wriggles a little."""
+    k = 3 * wide / 100                                      # drawn 3 times too large, on a sheet of 100 by 92
+    img = pygame.Surface((round(100 * k), round(92 * k)), pygame.SRCALPHA)
+    bumps = 7
+    edge = []
+    for i in range(181):
+        a = math.tau * i / 180 + 2.2                        # starts and ends where the tail is
+        lump = abs(math.sin(bumps * (a - 0.35) / 2)) ** 0.7
+        edge.append((50 + (38 + 5 * lump) * math.cos(a), 36 + (24.5 + 5 * lump) * math.sin(a)))
+    edge = edge[4:-5] + [(16, 84)]
+    edge = [(x * k, y * k) for x, y in edge + edge[:1]]
+    thick_line(img, (255, 255, 255), edge, 4.6 * k)         # this rim shows the outline on a black wall
+    thick_line(img, (20, 18, 26), edge, 2.4 * k)
+    pygame.draw.polygon(img, (255, 255, 255), edge)
+    thick_line(img, (20, 18, 26), edge, 1.5 * k)
+    luck, line = random.Random(5), []
+    wriggle = random.Random(turn)
+    loops = [(luck.uniform(-3, 3), luck.uniform(5.5, 9), luck.uniform(8, 13), luck.uniform(-6, 6)) for _ in range(9)]
+    loops = [[v + wriggle.uniform(-0.8, 0.8) for v in loop] for loop in loops]
+    for i in range(9 * 24):                                 # one long line, looping across and back
+        n, f = divmod(i, 24)
+        here, there = loops[n], loops[(n + 1) % 9]
+        dx, rx, ry, dy = (lerp(p, q, smooth(f / 24)) for p, q in zip(here, there))
+        along = 50 - 25 * math.cos(math.tau * i / (9 * 24) * 1.5)
+        a = math.tau * i / 24 * (1 if n % 4 else 0.8)
+        line.append(((along + dx + rx * math.cos(a)) * k, (36 + dy + ry * math.sin(a)) * k))
+    thick_line(img, (20, 18, 26), line, 1.25 * k)
+    img = pygame.transform.smoothscale(img, (wide, round(0.92 * wide)))
+    return pygame.transform.flip(img, True, False) if mirror else img
 
 
 def yarn_picture(ring):

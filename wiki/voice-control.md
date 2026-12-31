@@ -45,31 +45,41 @@ The first time, macOS asks whether Terminal may use the microphone: choose **All
 
 You can also say both in one go: "hey cat, scratch the wall". If it hears no command it knows, it goes back to its own business.
 
-| The cats | Say |
-| --- | --- |
-| Jump to another shelf | "jump" |
-| Hide in the basket | "jump into the basket", "go hide" |
-| Scratch the wall | "scratch the wall" |
-| Stretch | "stretch" |
-| Nap | "take a nap", "go to sleep" |
-| Wash a paw | "lick your paw" |
-| Sit | "sit down" |
-| Play with the yarn | "play with the yarn", with `--yarn on` |
+### All the commands
 
-| The goblin | Say |
-| --- | --- |
-| Juggle his knife | "juggle your knife", "sit down" |
-| Stab the air | "stab the air", "attack" |
-| Backflip | "do a backflip" |
-| Cartwheels | "do a cartwheel" |
-| Go through a portal | "open a portal" |
+Every one of them comes after "hey" and the name. The phrases in bold are the ones to learn; the others do the same.
 
-| All of them | Say |
-| --- | --- |
-| Make the picture black | "hey cat, **shut down**" or "turn off" |
-| Bring it back | "hey cat, **start up**" or "wake up" |
+| The cats | Say | Or |
+| --- | --- | --- |
+| Jump to another shelf | **"jump"** | "jump up", "jump down" |
+| Hide in the basket | **"jump into the basket"** | "go hide" |
+| Scratch the wall | **"scratch the wall"** | "scratch" |
+| Stretch | **"stretch"** | "do a stretch" |
+| Take a short nap | **"take a nap"** | "go to sleep", "go to bed" |
+| Wash a paw | **"lick your paw"** | "clean your paw" |
+| Sit | **"sit down"** | "sit", "stay" |
+| Play with the yarn, with `--yarn on` | **"play with the yarn"** | "get the ball" |
+| Sleep until you wake it | **"sleep for a while"** | |
+| Wake up from that | **"wake up"** | |
 
-After "shut down" the program keeps running and listening, but shows nothing. It does not switch off the board or the projector. Most projectors still show black as a faint grey.
+| The goblin | Say | Or |
+| --- | --- | --- |
+| Juggle his knife | **"juggle your knife"** | "toss your knife", "sit down" |
+| Stab the air | **"stab the air"** | "attack", "fight" |
+| Backflip | **"do a backflip"** | "do a flip" |
+| Cartwheels | **"do a cartwheel"** | |
+| Go through a portal | **"open a portal"** | "magic portal", "teleport" |
+| Sit and sulk until you stop him | **"chill for a while"** | "chill out" |
+| Stop sulking | **"do something"** | "wake up" |
+
+| All of them | Say | Or |
+| --- | --- | --- |
+| Make the picture black | **"shut down"** | "turn off" |
+| Bring the picture back | **"start up"** | "turn on", "wake up" |
+
+**Sleep and chill** have no time limit. The cat sleeps under comic Zs, and the goblin tosses his knife under an angry scribble. While they rest they answer to their name, but do nothing you ask, except wake up and shut down. Then they go back to their usual routine.
+
+After **"shut down"** the program keeps running and listening, but shows nothing. It does not switch off the board or the projector. Most projectors still show black as a faint grey. "Start up" shows a resting cat still asleep; "wake up" brings back the picture and wakes the cat too.
 
 A command that your wall has no room for is ignored. [Characters](characters.md) says how much room each move needs.
 
