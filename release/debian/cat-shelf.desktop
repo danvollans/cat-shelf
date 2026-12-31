@@ -1,0 +1,16 @@
+[Desktop Entry]
+Type=Application
+Name=Cat Shelf
+Comment=A cat for your shelves, projected onto the wall
+Exec=/usr/bin/cat-shelf
+Icon=cat-shelf
+Categories=Game;
+Actions=stop;setup;
+
+[Desktop Action stop]
+Name=Stop the cat
+Exec=/usr/bin/cat-shelf stop
+
+[Desktop Action setup]
+Name=Line up the shelves
+Exec=/usr/bin/cat-shelf --setup

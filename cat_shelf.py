@@ -29,7 +29,8 @@ from pathlib import Path
 import pygame
 
 HERE = Path(__file__).resolve().parent
-CONFIG = HERE / "shelves.json"
+DATA = Path(os.environ.get("CAT_SHELF_DATA") or HERE)       # your own setup; elsewhere when this is an installed package
+CONFIG = DATA / "shelves.json"
 CLIPS = HERE / "cat_clips"
 MODES = {"normal": CLIPS, "cartoon": HERE / "cat_clips_cartoon", "goblin": HERE / "goblin_clips"}      # who to show
 WHITE = {"normal": HERE / "cat_clips_white", "cartoon": HERE / "cat_clips_cartoon_white"}     # --look inverted
@@ -64,7 +65,7 @@ def part_setup(percent):
 
 def part_config(side, percent):
     """Every side and percent has a setup file of its own."""
-    return HERE / (f"shelves-{side}.json" if percent == PERCENT else f"shelves-{side}-{percent}.json")
+    return DATA / (f"shelves-{side}.json" if percent == PERCENT else f"shelves-{side}-{percent}.json")
 
 
 LIGHT = (255, 248, 250)       # near white, so the wall keeps its own colour
@@ -1926,7 +1927,7 @@ def main():
         except ValueError as e:
             ap.error(str(e))
         if voice.missing():
-            own = HERE / ".venv" / "bin" / "python"         # where voice_setup.sh puts the recognizer
+            own = DATA / ".venv" / "bin" / "python"         # where voice_setup.sh puts the recognizer
             if own.exists() and Path(sys.prefix).resolve() != own.parent.parent.resolve():
                 os.execv(own, [str(own), "-u", *sys.argv])
             ap.error(voice.missing())

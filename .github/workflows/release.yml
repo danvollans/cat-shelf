@@ -1,0 +1,179 @@
+# Builds and checks the downloads: the Windows installer, the Mac app and the Debian package.
+# "Run workflow" with a version number also publishes them as a release. See release/README.md.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to publish, such as 1.0.0. Empty only builds and checks.
+        default: ""
+  pull_request:
+    paths: [release/**, .github/workflows/release.yml, "*.py", start.sh, voice_setup.sh]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}-${{ inputs.version }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  VERSION: ${{ inputs.version || '0.0.1' }}
+
+jobs:
+  pictures:
+    runs-on: ubuntu-latest
+    steps:
+      - run: '[[ $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]'
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        id: cache
+        with:
+          path: build/pictures
+          key: pictures-${{ hashFiles('*_clips*/**', 'shelf/**', 'release/pack_pictures.py', 'release/get_models.sh', 'voice.py') }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          pip install pillow
+          python3 release/pack_pictures.py build/pictures
+          release/get_models.sh build/pictures/voice
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pictures
+          path: build/pictures
+          compression-level: 0
+          retention-days: 3
+
+  debian:
+    needs: pictures
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {sparse-checkout: "release", sparse-checkout-cone-mode: true}
+      - uses: actions/download-artifact@v4
+        with: {name: pictures, path: build/pictures}
+      - run: release/build_deb.sh "$VERSION" build/pictures build && dpkg-deb --info build/cat-shelf.deb && ls -l build/*.deb
+      - uses: actions/upload-artifact@v4
+        with: {name: cat-shelf.deb, path: build/cat-shelf.deb, compression-level: 0, retention-days: 3}
+
+  try-debian:
+    needs: debian
+    strategy:
+      fail-fast: false
+      matrix:
+        system: ["debian:bookworm", "debian:trixie"]
+    runs-on: ubuntu-24.04-arm                   # the kind of processor that a Pi has
+    container: ${{ matrix.system }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: {sparse-checkout: "release", sparse-checkout-cone-mode: true}
+      - uses: actions/download-artifact@v4
+        with: {name: cat-shelf.deb, path: /tmp/deb}
+      - run: chmod 755 /tmp/deb && release/test_deb.sh /tmp/deb/cat-shelf.deb /tmp/screen.png
+
+  apps:
+    needs: pictures
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults: {run: {shell: bash}}
+    steps:
+      - uses: actions/checkout@v4
+        with: {sparse-checkout: "release", sparse-checkout-cone-mode: true}
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.13"}
+      - uses: actions/download-artifact@v4
+        with: {name: pictures, path: build/pictures}
+      - name: Build the app
+        run: |
+          pip install pyinstaller pygame-ce PySide6-Essentials "sherpa-onnx>=1.12,<3" sentencepiece numpy sounddevice
+          python -c "
+          import widget
+          from pathlib import Path
+          widget.app_icon(Path('build/cat.${{ runner.os == 'Windows' && 'ico' || 'icns' }}'))"
+          pyinstaller --noconfirm release/app.spec
+          du -sh dist/*
+      - name: Pack it for Windows
+        if: runner.os == 'Windows'
+        run: |
+          iscc="/c/Program Files (x86)/Inno Setup 6/ISCC.exe"
+          [ -e "$iscc" ] || choco install innosetup -y --no-progress
+          MSYS_NO_PATHCONV=1 "$iscc" /Q "/DVersion=$VERSION" 'release\windows.iss'
+          ls -l build/*.exe
+      - name: Pack it for the Mac
+        if: runner.os == 'macOS'
+        run: |
+          codesign --verify --deep --strict "dist/Cat Shelf.app"
+          mkdir dmg && mv "dist/Cat Shelf.app" dmg/ && ln -s /Applications dmg/Applications
+          for _ in 1 2 3; do hdiutil create -volname "Cat Shelf" -srcfolder dmg -format UDZO -ov build/Cat-Shelf-Mac.dmg && break; sleep 10; done
+          ls -l build/*.dmg
+      - name: Install it and try it
+        run: |
+          mkdir -p pictures
+          if [ "$RUNNER_OS" = Windows ]; then
+            MSYS_NO_PATHCONV=1 build/Cat-Shelf-Windows.exe /VERYSILENT /SUPPRESSMSGBOXES
+            app="$LOCALAPPDATA/Programs/Cat Shelf/Cat Shelf.exe"; data="$LOCALAPPDATA/Cat Shelf Settings"
+            [ -e "$APPDATA/Microsoft/Windows/Start Menu/Programs/Cat Shelf.lnk" ]
+            powershell -Command 'Add-Type -AssemblyName System.Speech; $s = New-Object Speech.Synthesis.SpeechSynthesizer; $f = New-Object Speech.AudioFormat.SpeechAudioFormatInfo 16000, Sixteen, Mono; $s.SetOutputToWaveFile("$pwd\hey.wav", $f); $s.Speak("hey cat, take a nap"); $s.Dispose()'
+            running() { powershell -Command '(Get-Process "Cat Shelf" -ErrorAction SilentlyContinue).Id' | tr -d '\r'; }
+            start_it() { powershell -Command 'Invoke-Item "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Cat Shelf.lnk"'; }
+          else
+            hdiutil attach build/Cat-Shelf-Mac.dmg -mountpoint /tmp/cat -nobrowse -quiet
+            cp -R "/tmp/cat/Cat Shelf.app" /Applications/ && hdiutil detach /tmp/cat -quiet
+            app="/Applications/Cat Shelf.app/Contents/MacOS/Cat Shelf"; data="$HOME/Library/Application Support/Cat Shelf"
+            say -o hey.wav --file-format=WAVE --data-format=LEI16@16000 "hey cat, take a nap"
+            running() { pgrep -f 'Contents/MacOS/Cat Shelf' || true; }
+            start_it() { open "/Applications/Cat Shelf.app"; }
+          fi
+          log() { echo "--- $1"; cat "$data/widget.log"; if grep Traceback "$data/widget.log"; then exit 1; fi; }
+          "$app" --hear hey.wav || true
+          log "hearing"; echo "heard: $(cat "$data/heard.txt")"; grep -q wake "$data/heard.txt"
+          mkdir -p "$data"; echo '{"voice": true, "character": "cartoon"}' >"$data/widget.json"
+          "$app" --test pictures/widget.png & sleep 14
+          if [ "$RUNNER_OS" = Windows ]; then wait; else wait $! || true; fi
+          log "test picture"; grep -q '^test:' "$data/widget.log"; ls -l pictures
+          grep '^Voice: ' "$data/widget.log"          # the listener started: it reports on the microphone
+          sleep 4; echo "left behind: [$(running)]"; [ -z "$(running)" ]
+          start_it; sleep 20; first=$(running); echo "started: [$first]"; [ -n "$first" ]
+          start_it; sleep 6; echo "opened again: [$(running)]"; [ "$first" = "$(running)" ]
+          log "opened again"; grep -q 'The menu is on the screen: True' "$data/widget.log"
+          if [ "$RUNNER_OS" = Windows ]; then
+            MSYS_NO_PATHCONV=1 "$LOCALAPPDATA/Programs/Cat Shelf/unins000.exe" /VERYSILENT /SUPPRESSMSGBOXES; sleep 15
+            [ ! -e "$app" ]; [ -e "$data/widget.json" ]
+          else
+            osascript -e 'tell application id "io.github.danvollans.catshelf" to quit'; sleep 5
+          fi
+          echo "after the end: [$(running)]"; [ -z "$(running)" ]
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-${{ matrix.os }}
+          path: |
+            build/*.exe
+            build/*.dmg
+          compression-level: 0
+          retention-days: 3
+
+  publish:
+    if: github.event_name == 'workflow_dispatch' && inputs.version != ''
+    needs: [debian, try-debian, apps]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {sparse-checkout: "release", sparse-checkout-cone-mode: true}
+      - uses: actions/download-artifact@v4
+        with: {name: cat-shelf.deb, path: files}
+      - uses: actions/download-artifact@v4
+        with: {pattern: app-*, path: files, merge-multiple: true}
+      - run: |
+          find files -name '*.*' -type f -exec mv -n {} files/ \; ; ls -l files
+          (cd files && sha256sum cat-shelf.deb Cat-Shelf-Mac.dmg Cat-Shelf-Windows.exe | tee SHA256SUMS.txt)
+          gh release create "v$VERSION" --target "$GITHUB_SHA" --title "Cat Shelf $VERSION" --notes-file release/notes.md \
+            files/cat-shelf.deb files/Cat-Shelf-Mac.dmg files/Cat-Shelf-Windows.exe files/SHA256SUMS.txt

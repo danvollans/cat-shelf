@@ -23,7 +23,8 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-LOG = HERE / "widget.log"
+DATA = Path(os.environ.get("CAT_SHELF_DATA") or HERE)       # as in cat_shelf.py
+LOG = DATA / "widget.log"
 if sys.stdout is None:                      # started without a window for messages, as widget.bat does
     sys.stdout = sys.stderr = open(LOG, "w", encoding="utf-8", buffering=1)
 os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
@@ -39,7 +40,7 @@ import cat_shelf
 import voice
 import widget_app
 
-CONFIG = HERE / "widget.json"
+CONFIG = DATA / "widget.json"
 MAC, WINDOWS = sys.platform == "darwin", sys.platform == "win32"
 CHARACTERS = {"normal": "Black cat", "cartoon": "Cartoon cat", "goblin": "Goblin"}
 SIZES = {"Small": 0.11, "Medium": 0.16, "Large": 0.23}      # nose to rump, in heights of the screen
@@ -201,6 +202,29 @@ def leave_the_dock():
     app = call(ctypes.c_void_p)(objc.objc_getClass(b"NSApplication"), objc.sel_registerName(b"sharedApplication"))
     call(ctypes.c_bool, ctypes.c_long)(app, objc.sel_registerName(b"setActivationPolicy:"), 1)
     return lambda: call(None, ctypes.c_bool)(app, objc.sel_registerName(b"activateIgnoringOtherApps:"), True)
+
+
+def when_opened_again(do):
+    """A finished Mac app is never started twice: macOS tells the one that runs."""
+    if not (MAC and voice.PACKED) or QApplication.platformName() != "cocoa":
+        return
+    import ctypes
+    objc = ctypes.CDLL("/usr/lib/libobjc.A.dylib")
+    for name in ("objc_getClass", "sel_registerName"):
+        getattr(objc, name).restype, getattr(objc, name).argtypes = ctypes.c_void_p, [ctypes.c_char_p]
+    objc.object_getClass.restype, objc.object_getClass.argtypes = ctypes.c_void_p, [ctypes.c_void_p]
+    ask = lambda to, what: ctypes.CFUNCTYPE(ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p)(("objc_msgSend", objc))(
+        to, objc.sel_registerName(what))
+    delegate = ask(ask(objc.objc_getClass(b"NSApplication"), b"sharedApplication"), b"delegate")
+    kind = ctypes.CFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_bool)
+
+    def opened(*_):
+        QTimer.singleShot(0, do)
+        return False
+    when_opened_again.keep = kind(opened)               # Python must not throw it away
+    objc.class_replaceMethod.argtypes = [ctypes.c_void_p, ctypes.c_void_p, kind, ctypes.c_char_p]
+    objc.class_replaceMethod(objc.object_getClass(delegate), objc.sel_registerName(b"applicationShouldHandleReopen:hasVisibleWindows:"),
+                             when_opened_again.keep, b"B@:@B")
 
 
 class Overlay(QWidget):
@@ -489,6 +513,8 @@ class Widget:
             except ValueError:
                 pass
         choice(menu, text, s["voice"], self.set_voice, not self.installing)
+        if voice.PACKED:                                # its files are out of sight, so offer the one with the names
+            menu.addAction("Change their names...").triggered.connect(self.edit_names)
         menu.addSeparator()
         if widget_app.possible():
             choice(menu, "Start when I log in", widget_app.at_login(), self.set_at_login)
@@ -660,6 +686,12 @@ class Widget:
         if self.overlay and self.overlay.glass:
             self.listen()
 
+    def edit_names(self):
+        if not voice.CONFIG.exists():
+            voice.CONFIG.write_text((HERE / "voice_example.json").read_text())
+        subprocess.Popen(["open", "-t", str(voice.CONFIG)] if MAC else ["notepad.exe", str(voice.CONFIG)])
+        self.tray.showMessage("Cat Shelf", "Change the names, save the file, and switch voice control off and on again.")
+
     def tell(self, text):
         QMessageBox.information(None, "Cat widget", text)
 
@@ -740,6 +772,7 @@ def main():
     widget = Widget(app, settings, save=not args.test)
     widget.save()
     widget.come_forward = come_forward
+    when_opened_again(lambda: widget.asked({}))
     QLocalServer.removeServer(door)             # left behind by a crash
     server = QLocalServer()
     server.setSocketOptions(QLocalServer.SocketOption.UserAccessOption)

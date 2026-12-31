@@ -1,0 +1,18 @@
+Cat Shelf - https://github.com/danvollans/cat-shelf
+
+The black cat: its pictures were rendered from a licensed 3D model ("CATS-003 Rigged Cat"
+by IpoyPunk on CGTrader, Royalty Free License). They are part of this program and are not
+offered for separate reuse. The model itself is not included and may not be passed on.
+
+The goblin: based on "Goblin Backstabber-male" by milakpro on Sketchfab, licensed under
+CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Changes: the knife was taken off
+his belt and replaced with a loose one, his colours were brightened, and all poses and
+movements were made for this project.
+https://sketchfab.com/3d-models/goblin-backstabber-male-19bb180a0dd3486da3a10446faca52de
+
+Voice control: sherpa-onnx and its keyword models by the k2-fsa project, Apache License 2.0
+(https://github.com/k2-fsa/sherpa-onnx), and sentencepiece by Google, Apache License 2.0.
+
+The Mac and Windows apps also contain Python (PSF License), Qt and PySide6 (LGPL 3,
+https://doc.qt.io/qtforpython-6/), pygame-ce (LGPL 2.1, https://github.com/pygame-community/pygame-ce),
+NumPy (BSD) and python-sounddevice with PortAudio (MIT). They were put together with PyInstaller.

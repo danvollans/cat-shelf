@@ -11,6 +11,8 @@
 
 set -u
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+own=${CAT_SHELF_DATA:-$here}            # your setup and voice control; the Debian package keeps them in your home folder
+command=${CAT_SHELF_COMMAND:-$here/start.sh}
 log=$HOME/cat.log
 labwc_start=${XDG_CONFIG_HOME:-$HOME/.config}/labwc/autostart
 other_start=${XDG_CONFIG_HOME:-$HOME/.config}/autostart/cat-shelf.desktop
@@ -117,11 +119,11 @@ play_video() {
 
 start() {
     local python=python3 wayland='' run
-    [[ -x $here/.venv/bin/python ]] && python=$here/.venv/bin/python
+    [[ -x $own/.venv/bin/python ]] && python=$own/.venv/bin/python
     run=("$python" -u "$here/cat_shelf.py" "$@")
     if [[ ${1:-} == video ]]; then
         command -v mpv >/dev/null || die "The video player is missing. Install it with: sudo apt install -y mpv"
-        [[ -r ${2:-} ]] || die "Say which video to play, for example: start.sh video ~/cat.mp4"
+        [[ -r ${2:-} ]] || die "Say which video to play, for example: ${command##*/} video ~/cat.mp4"
     fi
     find_screen || die "No desktop found. Log in to the desktop on the Pi itself, as $(id -un), and try again."
     stop
@@ -141,19 +143,20 @@ not_at_boot() {
     rm -f "$other_start"
     [[ -f $labwc_start ]] || return 0
     cp "$labwc_start" "$labwc_start.bak"
-    grep -vF "$here/start.sh" "$labwc_start.bak" | grep -v '^[^#]*cat-shelf/cat_shelf\.py' >"$labwc_start"
+    grep -vF "$command" "$labwc_start.bak" |            # also one of the other kind: a copy from Git, or the package
+        grep -vE '^[^#]*(cat-shelf/(cat_shelf\.py|start\.sh)|/usr/bin/cat-shelf)' >"$labwc_start"
     return 0
 }
 
 at_boot() {
     local line
-    [[ "$here$*" == *[\"\$\`\\%]* ]] && die "These characters can't be used here: \" \$ \` \\ %"
+    [[ "$command$*" == *[\"\$\`\\%]* ]] && die "These characters can't be used here: \" \$ \` \\ %"
     if [[ ${1:-} == video ]]; then
-        [[ -r ${2:-} ]] || die "Say which video to play, for example: start.sh at-boot video ~/cat.mp4"
+        [[ -r ${2:-} ]] || die "Say which video to play, for example: ${command##*/} at-boot video ~/cat.mp4"
         set -- video "$(realpath "$2")"
     fi
     not_at_boot                         # never two of them
-    line=$(printf '"%s" ' "$here/start.sh" "$@")
+    line=$(printf '"%s" ' "$command" "$@")
     line=${line% }
     if pgrep -u "$me" -x labwc >/dev/null || command -v labwc >/dev/null; then
         mkdir -p "$(dirname "$labwc_start")"
@@ -171,6 +174,6 @@ case ${1:-} in
     stop) stop; echo "The cat is off." ;;
     at-boot) shift; at_boot "$@" ;;
     not-at-boot) not_at_boot; echo "The cat no longer starts at power-on." ;;
-    -h | --help) sed -n '2,/^$/s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"; exec python3 "$here/cat_shelf.py" --help ;;
+    -h | --help) sed -n '2,/^$/s/^# \{0,1\}//p' "${BASH_SOURCE[0]}" | sed "s#\./start\.sh#${CAT_SHELF_COMMAND:-./start.sh}#"; exec python3 "$here/cat_shelf.py" --help ;;
     *) start "$@" ;;
 esac

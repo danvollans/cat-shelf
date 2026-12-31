@@ -26,3 +26,6 @@ poster/*.html
 widget.json
 widget.log
 voice-install.log
+
+# Downloads made by release/
+build/
