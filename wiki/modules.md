@@ -7,7 +7,7 @@ editor: markdown
 
 A **module** is another character in one file, such as `zap.character`. It brings its own pictures, moves, name and voice commands. You load it into the cat shelf you already have, and nothing has to be installed again.
 
-[Zap](https://github.com/danvollans/cat-shelf-zap), a yellow storm critter, is the first one. Finished files are under **Releases** in the repository of the module.
+[Zap](https://github.com/danvollans/cat-shelf-zap), a yellow storm critter, is the first one. The [downloads](downloads.md) of version 1.1.0 and later bring him along: he is in the **Character** list, and `--mode zap` plays him. Finished files of other modules, and new versions, are under **Releases** in the repository of the module.
 
 Only load modules from people you trust. They can hold Python code, which runs as a part of cat shelf.
 
