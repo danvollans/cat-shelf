@@ -10,19 +10,23 @@ If all the checks pass, it makes a release with the text in `notes.md`.
 
 ## Characters from modules
 
-Modules are built in repositories of their own, and cat shelf never builds them. `modules.json` names the finished
-`.character` files that go into the downloads: the address of a published file, and its checksum.
+The downloads hold the program's own characters: the two cats and the goblin. Individual characters, such as Zap, are
+built and published in repositories of their own, and people [load them](../wiki/modules.md) themselves. So
+`modules.json` is empty.
+
+It can name finished `.character` files that do go into the downloads, by the address of a published file and its
+checksum:
 
 ```json
 [{"name": "robot", "url": "https://github.com/OWNER/REPOSITORY/releases/download/v1.0.0/robot.character", "sha256": "..."}]
 ```
 
-To take over a new version of a module, change its line. Nobody has to wait for that: a module that you add yourself
-goes before the one that came with the program. See [Making a new character](../wiki/new-character.md).
+A module that you add yourself goes before one that came with the program.
 
 ## The files here
 
 - `get_characters.py` gets the modules in `modules.json`.
+- Individual characters are built by [build-character.yml](../.github/workflows/build-character.yml) and `character-kit/`, from their own repositories.
 - `get_models.sh` gets the speech recognizer's models.
 - `build_deb.sh` and `debian/` make the Debian package; `test_deb.sh` tries it on a clean system.
 - `app.py`, `app.spec` and `windows.iss` make the Mac and Windows apps.
