@@ -31,4 +31,8 @@ cat-shelf --mode cartoon --shelves project
 
 `cat-shelf stop` stops it, `cat-shelf at-boot` with your options starts it at every power-on, `cat-shelf voice-setup` adds voice control, and `cat-shelf --help` shows the rest. If you had a copy from Git in `~/cat-shelf`, it takes over your shelves and names from there.
 
+## Coming from 1.1.0 with Zap?
+
+Zap is now a separate download, like every individual character. Get [zap.character](https://github.com/danvollans/cat-shelf-zap/releases/latest/download/zap.character) and [load it](https://github.com/danvollans/cat-shelf/blob/main/wiki/modules.md) once. On a projector that starts him at power-on, do that before the update.
+
 The pictures of the black cat were rendered from a licensed 3D model and are not offered for separate reuse. The goblin is based on work by milakpro (CC BY 4.0). See [Credits](https://github.com/danvollans/cat-shelf/blob/main/wiki/credits.md).
