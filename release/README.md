@@ -26,6 +26,7 @@ A module that you add yourself goes before one that came with the program.
 ## The files here
 
 - `get_characters.py` gets the modules in `modules.json`.
+- Individual characters are built by [build-character.yml](../.github/workflows/build-character.yml) and `character-kit/`, from their own repositories.
 - `get_models.sh` gets the speech recognizer's models.
 - `build_deb.sh` and `debian/` make the Debian package; `test_deb.sh` tries it on a clean system.
 - `app.py`, `app.spec` and `windows.iss` make the Mac and Windows apps.
