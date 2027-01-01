@@ -27,7 +27,7 @@ A module is built apart from cat shelf, in its own repository. [cat-shelf-zap](h
 1. Open [cat-shelf-zap](https://github.com/danvollans/cat-shelf-zap) and choose **Fork**. Give the fork the name of your character.
 2. In your fork, open the **Actions** tab and switch the workflows on. GitHub keeps them off in a new fork.
 3. Get it on your computer: `git clone https://github.com/YOU/YOUR-FORK.git`
-4. In `module/character.json`, give it its own `mode`, `name`, `title` and `commands`. The file is called after its `mode`, such as `robot.character`.
+4. In `module/character.json`, give it its own `mode`, `name`, `title` and `commands`. The file is called after its `mode`, such as `robot.character`. Delete `poster.json`, which is about Zap's commands: your character gets [its page](#its-voice-command-page) without it too.
 5. Change how it looks in `render/zap_rig.py` and how it moves in `render/zap_clips.py`. It needs a move called `idle` and one for each command. Then take Zap's own things out: his lightning and comic bubble in `render/pack_zap.py`, and his flying and waking up in `module/character.py`.
 6. Make small pictures and look at them in the [test window](#try-it-while-it-is-being-made): `./build.sh --draft`. The file is in `build/`. After a change to one move, `./build.sh --draft --only dance` draws only that one again.
 7. When it is good, commit and push. GitHub draws the full-size pictures and makes your character do every move in cat shelf.
