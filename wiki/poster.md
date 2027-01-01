@@ -61,7 +61,11 @@ The lines are in the order of the poster.
 | `who` | Whose picture it is, on the projector page: `normal`, `cartoon` or `goblin` |
 | `color` | `dark` for what makes them rest or go away, `sunny` for what brings them back |
 
-On the projector page, "switch to the cartoon cat" becomes "switch to Ziggy" if you gave that character a name of its own. Characters from [modules](modules.md) are not on the poster.
+On the projector page, "switch to the cartoon cat" becomes "switch to Ziggy" if you gave that character a name of its own.
+
+## Other characters
+
+This poster only has the characters that come with cat shelf. An [individual character](new-character.md#core-characters-and-individual-characters), such as Zap or Lollipop, has a page of its own in the same style. Its own repository makes it in every build, and publishes it next to the `.character` file as `zap-poster.pdf`. [Its voice command page](new-character.md#its-voice-command-page) tells how.
 
 ## Let Claude do it
 

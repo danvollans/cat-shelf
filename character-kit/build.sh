@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the character in this folder, and make it do every move: build.sh [--draft] [--only MOVE,MOVE]
+# Build the character in this folder, make it do every move, and make its poster: build.sh [--draft] [--only MOVE,MOVE]
 # A character's own build.sh gets the newest cat shelf and then starts this one.
 #
 #   --draft     half the size: a few minutes on 4 cores. Full size takes about four times as long.
@@ -49,3 +49,6 @@ export SDL_VIDEODRIVER=dummy PYGAME_HIDE_SUPPORT_PROMPT=1 CAT_SHELF_DATA=$PWD/bu
 mkdir -p "$CAT_SHELF_DATA"
 "$python" "$kit/../characters.py" add "build/$mode.character"
 "$python" "$kit/try_moves.py"
+rm -f "build/$mode-poster.html"
+# Without a browser it leaves the page as HTML, and says so. Then the character is still good.
+"$python" "$kit/poster.py" build/module "build/$mode-poster.pdf" || [[ -f build/$mode-poster.html ]]

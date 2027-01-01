@@ -27,7 +27,7 @@ A module is built apart from cat shelf, in its own repository. [cat-shelf-zap](h
 1. Open [cat-shelf-zap](https://github.com/danvollans/cat-shelf-zap) and choose **Fork**. Give the fork the name of your character.
 2. In your fork, open the **Actions** tab and switch the workflows on. GitHub keeps them off in a new fork.
 3. Get it on your computer: `git clone https://github.com/YOU/YOUR-FORK.git`
-4. In `module/character.json`, give it its own `mode`, `name`, `title` and `commands`. The file is called after its `mode`, such as `robot.character`.
+4. In `module/character.json`, give it its own `mode`, `name`, `title` and `commands`. The file is called after its `mode`, such as `robot.character`. Delete `poster.json`, which is about Zap's commands: your character gets [its page](#its-voice-command-page) without it too.
 5. Change how it looks in `render/zap_rig.py` and how it moves in `render/zap_clips.py`. It needs a move called `idle` and one for each command. Then take Zap's own things out: his lightning and comic bubble in `render/pack_zap.py`, and his flying and waking up in `module/character.py`.
 6. Make small pictures and look at them in the [test window](#try-it-while-it-is-being-made): `./build.sh --draft`. The file is in `build/`. After a change to one move, `./build.sh --draft --only dance` draws only that one again.
 7. When it is good, commit and push. GitHub draws the full-size pictures and makes your character do every move in cat shelf.
@@ -97,9 +97,42 @@ python3 characters.py pack FOLDER                 # everything
 python3 characters.py pack FOLDER --only dance    # one move
 ```
 
+## Its voice command page
+
+Every build also makes a page with the character's voice commands to print, in the style of the [poster](poster.md) of cat shelf. It is `build/NAME-poster.pdf`, and a published version has it next to the `.character` file.
+
+The commands come from `module/character.json`, so a new or removed one changes the page by itself. Each gets its first words from there and the middle picture of its move. "Shut down" and "start up", which every character knows, are added. To choose better ones, put a `poster.json` in the repository, next to `build.sh`:
+
+```json
+{
+  "color": "#3b4cb0",
+  "who": "he",
+  "tiles": [
+    {"action": "fly", "say": "fly around", "picture": "fly_013"},
+    {"action": "hug", "say": "give me a hug", "picture": "hug_054"}
+  ]
+}
+```
+
+| Part | What it is |
+| --- | --- |
+| `color` | The color of the title. The others are made from it |
+| `who` | For "pops up when he is listening". Without it, the name |
+| `hero` | The picture in the title. Without it, the first one of `idle` |
+| `footer` | A small line at the bottom, such as a credit that a license asks for |
+| `tiles` | What to change, in the order of the page. The parts of a line are [those of the poster](poster.md#a-line-in-tilesjson). Commands that are not listed come after these |
+
+The build stops if the page would be wrong: when a line has words that the character does not listen for, a command that is gone, or a picture that is not there.
+
+`./build.sh` makes the page too, if the computer has Chrome, Chromium or Edge. If you call the character something else at home, make your own page with that name:
+
+```bash
+.venv/bin/python build/cat-shelf/character-kit/poster.py build/module my-poster.pdf --name Sparky
+```
+
 ## Fixes from cat shelf
 
-The steps that build, try and publish a character are not in its own repository. They are in cat shelf, in [character-kit](https://github.com/danvollans/cat-shelf/tree/main/character-kit) and a shared workflow, and every build takes them from `main`. There is nothing to copy or merge. To bring a character up to date:
+The steps that build, try and publish a character, and make its page, are not in its own repository. They are in cat shelf, in [character-kit](https://github.com/danvollans/cat-shelf/tree/main/character-kit) and a shared workflow, and every build takes them from `main`. There is nothing to copy or merge. To bring a character up to date:
 
 1. In its repository, choose **Actions > Build > Run workflow**.
 2. Type the next version number, such as `1.0.1`. GitHub builds it with the newest fixes, makes it do every move in the newest cat shelf, and publishes it only if all of them work.
