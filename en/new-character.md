@@ -11,6 +11,15 @@ Only add modules that you trust. They can hold Python code, which runs as a part
 
 To play a finished module, see [Load a character module](modules.md). This page is about making one.
 
+## Core characters and individual characters
+
+| | Who | Where it lives | How a fix gets there |
+| --- | --- | --- | --- |
+| **Core** | The black cat, the cartoon cat and the goblin | In cat shelf, and in its [downloads](downloads.md) | They are fixed together, and come with the next release of cat shelf |
+| **Individual** | [Zap](https://github.com/danvollans/cat-shelf-zap), [Lollipop](https://github.com/danvollans/cat-shelf-lollipop), and every new one | In a repository of its own, with its own releases | It is rebuilt with the fixes on `main` of cat shelf, and released by itself |
+
+An individual character is not in the downloads of cat shelf. People load its file, and a new version of it needs no new cat shelf.
+
 ## Start from Zap, in a repository of your own
 
 A module is built apart from cat shelf, in its own repository. [cat-shelf-zap](https://github.com/danvollans/cat-shelf-zap) holds everything for one character, and builds and publishes it on GitHub, so it is a good one to copy.
@@ -20,7 +29,7 @@ A module is built apart from cat shelf, in its own repository. [cat-shelf-zap](h
 3. Get it on your computer: `git clone https://github.com/YOU/YOUR-FORK.git`
 4. In `module/character.json`, give it its own `mode`, `name`, `title` and `commands`. The file is called after its `mode`, such as `robot.character`.
 5. Change how it looks in `render/zap_rig.py` and how it moves in `render/zap_clips.py`. It needs a move called `idle` and one for each command. Then take Zap's own things out: his lightning and comic bubble in `render/pack_zap.py`, and his flying and waking up in `module/character.py`.
-6. Make small pictures and look at them in the [test window](#try-it-while-it-is-being-made): `./build.sh --draft`. The file is in `build/`.
+6. Make small pictures and look at them in the [test window](#try-it-while-it-is-being-made): `./build.sh --draft`. The file is in `build/`. After a change to one move, `./build.sh --draft --only dance` draws only that one again.
 7. When it is good, commit and push. GitHub draws the full-size pictures and makes your character do every move in cat shelf.
 8. To publish it, choose **Actions > Build > Run workflow** and type a version number, such as `1.0.0`. The `.character` file is then under **Releases**, for anyone to load.
 
@@ -88,10 +97,26 @@ python3 characters.py pack FOLDER                 # everything
 python3 characters.py pack FOLDER --only dance    # one move
 ```
 
+## Fixes from cat shelf
+
+The steps that build, try and publish a character are not in its own repository. They are in cat shelf, in [character-kit](https://github.com/danvollans/cat-shelf/tree/main/character-kit) and a shared workflow, and every build takes them from `main`. There is nothing to copy or merge. To bring a character up to date:
+
+1. In its repository, choose **Actions > Build > Run workflow**.
+2. Type the next version number, such as `1.0.1`. GitHub builds it with the newest fixes, makes it do every move in the newest cat shelf, and publishes it only if all of them work.
+3. Load the new file, as in [Load a character module](modules.md#a-new-version-or-away-with-it).
+
+Leave the version empty to only find out whether the character still works. The pictures are not drawn again if nothing about the drawing has changed, so it takes about 5 minutes. The release says which cat shelf it was built with.
+
+| What was fixed in cat shelf | What an individual character needs |
+| --- | --- |
+| The program: shelves, voice control, the widget | Nothing. The fix comes with the next cat shelf, for every character that is loaded in it |
+| The build: `character-kit` or the workflow | A new version, as above |
+| Something that the character does itself, in `module/character.py` or `render/` | The same change in its own repository, then a new version |
+
+A repository that was copied from Zap before this has the steps in its own files. Replace `build.sh` and `.github/workflows/build.yml` with [Zap's](https://github.com/danvollans/cat-shelf-zap) once, and remove `render/pack.py` and `test/`.
+
 ## When it is finished
 
 Make the file once more with full-size pictures and [load it](modules.md). Cat shelf does not have to be built again for a new module, or for a new version of one.
 
 A folder that holds a finished module, with its pictures, can also go right into `characters/`. A Git repository can be cloned there.
-
-The installers of cat shelf can bring finished modules along: [release/README.md](https://github.com/danvollans/cat-shelf/blob/main/release/README.md) says how.

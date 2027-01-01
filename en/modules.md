@@ -7,7 +7,7 @@ editor: markdown
 
 A **module** is another character in one file, such as `zap.character`. It brings its own pictures, moves, name and voice commands. You load it into the cat shelf you already have, and nothing has to be installed again.
 
-[Zap](https://github.com/danvollans/cat-shelf-zap), a yellow storm critter, is the first one. The [downloads](downloads.md) of version 1.1.0 and later bring him along: he is in the **Character** list, and `--mode zap` plays him. Finished files of other modules, and new versions, are under **Releases** in the repository of the module.
+[Zap](https://github.com/danvollans/cat-shelf-zap), a yellow storm critter, is the first one: get [zap.character](https://github.com/danvollans/cat-shelf-zap/releases/latest/download/zap.character). Finished files are under **Releases** in the repository of each module. The [downloads](downloads.md) of cat shelf only hold the two cats and the goblin. Version 1.1.0 also held Zap: see [Zap is gone after an update](#zap-is-gone-after-an-update).
 
 Only load modules from people you trust. They can hold Python code, which runs as a part of cat shelf.
 
@@ -69,7 +69,11 @@ To remove a module without a terminal, delete its folder, quit the widget and op
 | Debian package | `~/.local/share/cat-shelf/characters` |
 | Git | `characters` in the cat-shelf folder |
 
-A module that came with an installer stays with it. If you load a file of the same character, yours is the one that plays.
+### Zap is gone after an update
+
+Version 1.1.0 came with Zap inside, and later versions do not. Load [zap.character](https://github.com/danvollans/cat-shelf-zap/releases/latest/download/zap.character) once, before or after the update, and he stays. If you loaded his file before, there is nothing to do.
+
+On a projector that starts him at every power-on, load the file before the update, or nothing is shown after the next start.
 
 ## If something is off
 
