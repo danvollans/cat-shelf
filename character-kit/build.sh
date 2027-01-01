@@ -36,11 +36,11 @@ options=(${only:+--only "$only"})
 parts=${PARTS:-$(getconf _NPROCESSORS_ONLN)}
 jobs=()
 for ((i = 0; i < parts; i++)); do
-    "$python" "render/make_$mode.py" build/frames ${options[@]+"${options[@]}"} --part "$i/$parts" >"build/part-$i.log" 2>&1 &
+    "$python" render/make_*.py build/frames ${options[@]+"${options[@]}"} --part "$i/$parts" >"build/part-$i.log" 2>&1 &
     jobs+=($!)
 done
 for job in "${jobs[@]}"; do wait "$job" || { tail -20 build/part-*.log; exit 1; }; done
-"$python" "render/pack_$mode.py" build/frames build/module
+"$python" render/pack_*.py build/frames build/module
 "$python" "$kit/pack.py" build/module "build/$mode.character"
 export SDL_VIDEODRIVER=dummy PYGAME_HIDE_SUPPORT_PROMPT=1 CAT_SHELF_DATA=$PWD/build/try
 mkdir -p "$CAT_SHELF_DATA"

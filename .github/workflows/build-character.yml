@@ -63,7 +63,7 @@ jobs:
       - run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq libegl1 libgl1 libxkbcommon0 libsm6 libxi6 libxxf86vm1 libxfixes3 libxrender1 >/dev/null
           pip install -q -r requirements.txt
-          python "render/make_$(jq -r .mode module/character.json).py" frames --full --threads 4 --part ${{ matrix.part }}/8 >log.txt 2>&1 || { tail -30 log.txt; exit 1; }
+          python render/make_*.py frames --full --threads 4 --part ${{ matrix.part }}/8 >log.txt 2>&1 || { tail -30 log.txt; exit 1; }
           ls frames | wc -l
       - uses: actions/upload-artifact@v4
         with: {name: "frames-${{ needs.find.outputs.key }}-${{ matrix.part }}", path: frames, compression-level: 0, retention-days: 30, overwrite: true}
@@ -92,9 +92,8 @@ jobs:
         run: |
           pip install -q pillow numpy pygame-ce
           mkdir build
-          mode=$(jq -r .mode module/character.json)
-          python "render/pack_$mode.py" frames build/module
-          python cat-shelf/character-kit/pack.py build/module "build/$mode.character"
+          python render/pack_*.py frames build/module
+          python cat-shelf/character-kit/pack.py build/module "build/$(jq -r .mode module/character.json).character"
           echo "cat-shelf=$(git -C cat-shelf rev-parse --short HEAD)" | tee -a "$GITHUB_OUTPUT"
       - name: Try it in cat shelf
         env: {SDL_VIDEODRIVER: dummy, CAT_SHELF_DATA: /tmp/cat-shelf-data}
