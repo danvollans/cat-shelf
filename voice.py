@@ -10,9 +10,11 @@ cat_shelf.py runs this file as a program of its own, so that listening never slo
 """
 import argparse
 import difflib
+import functools
 import json
 import math
 import os
+import queue
 import re
 import subprocess
 import sys
@@ -257,12 +259,19 @@ def projector_keywords(config):
     return out
 
 
-def by_sound(words, name=SENSITIVITY["medium"][0]):
-    """Each phrase as the sounds it is made of, with its action and two numbers as in SENSITIVITY."""
+@functools.lru_cache
+def dictionary():
+    """How English words sound."""
     book = {}
     for line in (BY_SOUND / "en.phone").read_text(encoding="utf-8").splitlines():
         word, *how = line.split()
         book.setdefault(word.lower(), how)
+    return book
+
+
+def by_sound(words, name=SENSITIVITY["medium"][0]):
+    """Each phrase as the sounds it is made of, with its action and two numbers as in SENSITIVITY."""
+    book = dictionary()
     for phrase, action in words:
         if action in NAMES:
             yield from ((how, action, *name) for how in called(phrase, book))
@@ -280,16 +289,23 @@ def by_letter(words, name=SENSITIVITY["medium"][1]):
             yield pieces.encode(text.upper(), out_type=str), action, *(name if action in NAMES else (2.0, 0.05))
 
 
-def build(model, phrases):
-    import sherpa_onnx
-    lines = {}
+def lines(phrases):
+    """The same in the way the recognizer wants it, each only once."""
+    out = {}
     for how, action, help_along, sure in phrases:
         if "<unk>" not in how:
-            lines.setdefault(" ".join(how), f"{' '.join(how)} :{help_along} #{sure} @{action}")
+            out.setdefault(" ".join(how), f"{' '.join(how)} :{help_along} #{sure} @{action}")
+    return list(out.values())
+
+
+def build(model, by):
+    """A recognizer. What it listens for comes with each of its streams, so that this can change at any time; here it
+    only gets something that nobody says, because it wants to have something."""
+    import sherpa_onnx
     part = lambda kind: str(next(iter(sorted(model.glob(f"{kind}-*chunk-16-left-64.int8.onnx"))), None)
                             or next(model.glob(f"{kind}-*chunk-16-left-64.onnx")))
     listfile = DATA / f"keywords-{os.getpid()}.txt"               # the recognizer wants them in a file
-    listfile.write_text("\n".join(lines.values()) + "\n", encoding="utf-8")
+    listfile.write_text("\n".join(lines((how, "nothing", 0.1, 0.99) for how, *_ in by([("zucchini xylophone", "nothing")]))) + "\n", encoding="utf-8")
     try:
         return sherpa_onnx.KeywordSpotter(
             tokens=str(model / "tokens.txt"), encoder=part("encoder"), decoder=part("decoder"), joiner=part("joiner"),
@@ -304,6 +320,8 @@ class Loudness:
 
     def __init__(self, most=100):
         self.most, self.gain, self.voice, self.quiet = most, 1.0, 0.0, []
+        self.still = []
+        self.silent = 0.0                                   # for how many seconds there was only the room itself
 
     def __call__(self, samples):
         import numpy as np
@@ -312,6 +330,9 @@ class Loudness:
         self.voice = max(level, 0.90 * self.voice)          # follows a voice at once, and forgets it within a second
         self.quiet = (self.quiet + [level])[-50:]           # the quietest moments of 5 seconds are the room itself
         room = sorted(self.quiet)[len(self.quiet) // 5]
+        hiss = float(np.sqrt((np.diff(samples) ** 2).mean()))       # without rumble, which comes and goes in a quiet room too
+        self.still = (self.still + [hiss])[-50:]
+        self.silent = 0.0 if hiss > 1.3 * sorted(self.still)[len(self.still) // 5] else self.silent + len(samples) / RATE
         gain = min(self.VOICE / max(self.voice, 1e-6), max(1.0, self.NOISE / max(room, 1e-6)), self.most)
         slope, self.gain = np.linspace(self.gain, gain, len(samples), dtype=np.float32), gain
         return np.clip(samples * slope, -1, 1)
@@ -325,58 +346,79 @@ class Hearing:
     """
 
     def __init__(self, words, projector=None, seconds=6, sensitivity="medium"):
-        """projector: the words that count only for some seconds after the projector's name. They have recognizers of
-        their own, because "turn off dark mode" would be "turn off" to the others."""
         from concurrent.futures import ThreadPoolExecutor
-        sound, letter = SENSITIVITY[sensitivity]
-        self.spotters, self.seconds = [build(BY_SOUND, by_sound(words, sound)), build(BY_LETTER, by_letter(words, letter))], seconds
-        self.second = [build(BY_SOUND, by_sound(projector)), build(BY_LETTER, by_letter(projector))] if projector else []
-        self.pool = ThreadPoolExecutor(len(self.spotters))          # each on a processor core of its own
-        self.load = 0.0                                             # part of the time that listening takes
+        self.spotters = [build(BY_SOUND, by_sound), build(BY_LETTER, by_letter)]
+        self.pool = ThreadPoolExecutor(4)                           # each copy of the sound on a processor core of its own
+        self.use(words, projector, seconds, sensitivity)
+
+    def use(self, words, projector=None, seconds=6, sensitivity="medium"):
+        """What to listen for. projector: what counts only for some seconds after the projector's name. Those words
+        have streams of their own, because "turn off dark mode" would be "turn off" to the others."""
+        names = [(phrase, action) for phrase, action in words if action in NAMES]
+        self.sets = {which: ["/".join(lines(by(some, name))) for by, name in zip((by_sound, by_letter), SENSITIVITY[sensitivity])]
+                     for which, some in (("usual", words), ("projector", names + projector if projector else None)) if some}
+        self.seconds = seconds
         self.clear()
 
-    @staticmethod
-    def start(spotters):
-        return [[(s.create_stream(), rate) for rate in (RATE, round(RATE / CHILD))] for s in spotters]
+    def start(self, which):
+        self.streams[which] = [[(s.create_stream(words), rate) for rate in (RATE, round(RATE / CHILD))]
+                               for s, words in zip(self.spotters, self.sets[which])]
 
     def clear(self):
-        self.streams = self.start(self.spotters)
-        self.also, self.open, self.recent = [], 0.0, []         # for the projector: streams, seconds left, the last sound
+        self.streams = {}                       # "usual" and "projector", but seldom both: that is twice the work
+        self.start("usual")
+        self.open, self.recent, self.held = 0.0, [], []     # seconds left for the projector; the last sound; sound left out
         self.time, self.last = 0.0, {}
         self.loudness = Loudness()
 
-    def feed(self, samples):
+    def feed(self, samples, behind=0.0):
+        """behind: how many seconds of sound are waiting after this. Silence is left out, and sooner to catch up."""
         import numpy as np
-        began, long = time.perf_counter(), len(samples) / RATE
+        long = len(samples) / RATE
         self.time += long
         samples = self.loudness(samples)
+        if self.also_open() and self.time > self.open:
+            del self.streams["projector"]
+            if "usual" not in self.streams:
+                self.start("usual")
+        self.recent = (self.recent + [samples])[-8:]
+        if self.loudness.silent > (0.5 if behind > 0.3 else 1.5):
+            self.held = (self.held + [samples])[-3:]                # a little of it, for how the next word begins
+            return []
+        samples, self.held = np.concatenate([*self.held, samples]), []
+        out = self.recognize(list(self.streams), samples)
+        if "projector" in out and "projector" in self.sets:
+            self.open = self.time + self.seconds + 1
+            if not self.also_open():
+                out += self.recognize(["projector"], np.concatenate(self.recent))   # what came while the name was recognized
+                if self.time - self.last.get("wake", -9) > 1.5:
+                    self.streams.pop("usual", None)
+        if "wake" in out and "usual" not in self.streams:
+            out += self.recognize(["usual"], np.concatenate(self.recent))
+        return out
+
+    def also_open(self):
+        return "projector" in self.streams
+
+    def recognize(self, which, samples):
+        for w in which:
+            if w not in self.streams:
+                self.start(w)
+        jobs = [(spotter, [self.streams[w][i][n] for w in which], samples) for n in range(2) for i, spotter in enumerate(self.spotters)]
         out = []
-        jobs = [(*pair, samples) for pair in zip(self.spotters + self.second, self.streams + self.also)]
         for found in self.pool.map(lambda job: self.spot(*job), jobs):
             for word in found:
                 if self.time - self.last.get(word, -9) > 1.5:       # not the same word from each of them
                     out.append(word)
                 self.last[word] = self.time
-        self.recent = (self.recent + [samples])[-8:]
-        if "projector" in out and self.second:
-            self.open = self.seconds + 1
-            if not self.also:                       # what was said while the name was still being recognized counts too
-                self.also = self.start(self.second)
-                for pair in zip(self.second, self.also):
-                    out += [word for word in self.spot(*pair, np.concatenate(self.recent)) if word not in out]
-        elif self.also:
-            self.open -= long
-            if self.open < 0:
-                self.also = []
-            return out                              # twice the work, but not for long
-        self.load = 0.98 * self.load + 0.02 * (time.perf_counter() - began) / long
-        if self.load > 0.8 and len(self.spotters) > 1:              # rather hear a little less than fall behind
-            self.spotters.pop()
-            self.streams.pop()
-            self.second = self.second[:1]
-            self.load = 0.0
-            say("# this computer is busy: listening with one recognizer instead of two")
         return out
+
+    def lighter(self):
+        """Rather hear a little less than fall behind. Returns whether there was something to leave out."""
+        if len(self.spotters) == 1:
+            return False
+        self.spotters.pop()
+        return True
 
     @staticmethod
     def spot(spotter, streams, samples):
@@ -420,7 +462,7 @@ def record(microphone):
     """The sound of a microphone, a tenth of a second at a time, until it stops."""
     if LINUX:
         recorder = subprocess.Popen(["arecord", "-q", "-D", microphone, "-f", "S16_LE", "-r", str(RATE), "-c", "1",
-                                     "-t", "raw"], stdout=subprocess.PIPE)
+                                     "-t", "raw", "-B", "1000000"], stdout=subprocess.PIPE)
         try:
             while data := recorder.stdout.read(2 * CHUNK):
                 yield data[:len(data) // 2 * 2]
@@ -437,6 +479,22 @@ def record(microphone):
             say(f"# {e}")
 
 
+def steadily(microphone):
+    """The same as record(), with how many seconds wait after each piece. It goes on recording while the recognizers are
+    busy, so that a slow computer hears everything, if a little later."""
+    pieces = queue.Queue()
+
+    def fill():
+        try:
+            for data in record(microphone):
+                pieces.put(data)
+        finally:
+            pieces.put(None)
+    threading.Thread(target=fill, daemon=True).start()
+    while data := pieces.get():
+        yield data, pieces.qsize() * CHUNK / RATE
+
+
 def meter(level, gain):
     """One line that shows how loud it is, for trying the microphone."""
     db = 20 * math.log10(max(level, 1e-5))
@@ -447,10 +505,14 @@ def meter(level, gain):
 def listen(mode, trying=True, projector=True):
     """Print each word heard on a line of its own. Trying: a person reads it, so show how loud it is too."""
     import numpy as np
+
+    def words(mode):
+        config = settings()
+        return keywords(mode, config, projector), projector_keywords(config) if projector else None, config["seconds"], config["sensitivity"]
     config = settings()
-    hearing = Hearing(keywords(mode, config, projector), projector_keywords(config) if projector else None,
-                      config["seconds"], config["sensitivity"])
-    told, hint = None, False
+    say("# getting ready to listen")
+    hearing = Hearing(*words(mode))
+    told, hint, slow, pieces, took = None, False, -10.0, 0, 0.0
     peak = 0.0
     while True:
         microphone = find_microphone() if config["microphone"] == "auto" else config["microphone"]
@@ -460,29 +522,47 @@ def listen(mode, trying=True, projector=True):
             say(state)
         if microphone:
             silent = 0                      # chunks without any sound at all: a real microphone always has some noise
-            for data in record(microphone):
+            for data, behind in steadily(microphone):
+                while not wanted.empty():
+                    try:
+                        hearing.use(*words(wanted.get()))
+                    except (ValueError, KeyError) as e:
+                        say(f"# still listening to the name before: {e}")
                 sound = np.frombuffer(data, np.int16)
                 silent = 0 if sound.any() else silent + 1
                 if silent == 50 and not hint:
                     hint = True
                     say("# only silence so far: is the microphone switched off?" + ALLOW)
                 sound = sound.astype(np.float32) / 32768
-                words = hearing.feed(sound)
+                began = time.perf_counter()
+                heard = hearing.feed(sound, behind)
+                pieces, took = pieces + 1, took + time.perf_counter() - began
+                if pieces == 200 and not trying:
+                    say(f"# listening takes {took / pieces * RATE / CHUNK:.0%} of the time")     # from 100% on, it can't keep up
+                if behind > 3 and hearing.time > slow + 10:         # one thing at a time, and then see if that helped
+                    slow = hearing.time
+                    say("# this computer is busy: " + ("listening with one recognizer instead of two" if hearing.lighter() else
+                                                       f"what you say is understood {behind:.0f} seconds later"))
                 if trying and sys.stdout.isatty():
                     peak = max(0.8 * peak, float(np.sqrt((sound ** 2).mean())))
                     meter(peak, hearing.loudness.gain)
-                    if words:
+                    if heard:
                         print("\r" + " " * 78, end="\r")
-                for word in words:
+                for word in heard:
                     say(f"{word}    (volume {20 * math.log10(max(peak, 1e-5)):.0f} dB)" if peak else word)
             told = None
             say("# the microphone stopped; trying again")
         time.sleep(3)                       # unplugged, or not there yet at power-on
 
 
+wanted = queue.Queue()          # whose name and commands to listen for from now on
+
+
 def follow():
-    """Stop when the program that started this one ends, however it ends: its side of the pipe closes then."""
-    sys.stdin.buffer.read()
+    """Take orders from the program that started this one, and stop when it ends, however it ends: its side of the pipe
+    closes then."""
+    for line in sys.stdin:
+        wanted.put(line.strip())
     os._exit(0)
 
 
@@ -492,6 +572,7 @@ class Ears:
     def __init__(self, mode, draft=None):
         self.heard, self.lock = [], threading.Lock()
         self.silent = False                     # the microphone gives no sound at all
+        self.state = "starting"                 # then "ready", or "deaf" without a microphone
         self.program = subprocess.Popen(
             [*([sys.executable, "--listen"] if PACKED else [sys.executable, "-u", str(HERE / "voice.py")]), "--mode", mode, "--follow",
              *(["--draft", str(draft)] if draft else [])],
@@ -504,10 +585,13 @@ class Ears:
         for line in self.program.stdout:
             word = line.strip()
             print("Voice:", word.lstrip("# "), flush=True)
+            if word.startswith(("# listening on", "# no microphone")):
+                self.state = "ready" if word.startswith("# listening on") else "deaf"
             self.silent = self.silent or word.startswith("# only silence")
             if word and not word.startswith("#"):
                 with self.lock:
                     self.heard.append(word)
+        self.state = "deaf"
         print("Voice: listening has stopped", flush=True)
 
     def words(self):
@@ -515,6 +599,15 @@ class Ears:
         with self.lock:
             out, self.heard = self.heard, []
         return out
+
+    def change(self, mode):
+        """Listen to somebody else from now on, without the time that starting takes."""
+        try:
+            self.program.stdin.write(mode + "\n")
+            self.program.stdin.flush()
+        except OSError:
+            pass                                # it has stopped, and read() says so
+        self.words()
 
     def close(self):
         self.program.terminate()
@@ -585,7 +678,7 @@ def main():
     if args.follow:
         threading.Thread(target=follow, daemon=True).start()
         if not WINDOWS:
-            os.nice(5)                      # the picture comes first
+            os.nice(10)                     # the picture comes first
     else:
         print(f'Say "hey {name}", and then one of these. Ctrl+C stops.')
         for action, phrases in COMMANDS[args.mode].items():

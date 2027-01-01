@@ -6,6 +6,14 @@ A cat for your shelves, projected onto your wall, and a small one for your compu
 | **Cat-Shelf-Mac.dmg** | The desktop cat on a Mac with an Apple chip (M1 or newer) |
 | **cat-shelf.deb** | The projector on Raspberry Pi OS, the Orange Pi's Debian, or another Debian 12 or newer, with a desktop |
 
+## New in 1.2.1
+
+- **Voice control is ready much sooner** on a small board such as the Orange Pi, and keeps up better. A gear with three dots shows while it starts, and a green check mark when it can hear you.
+- **The picture takes much less work to draw** on a board without a graphics driver, and characters load faster.
+- **Changing the character by voice** no longer starts the listening all over again.
+
+New in 1.2.0: say **"hey projector"** and then "switch to the goblin", "next character", "dark mode on" or "dark mode off", and quiet voices are heard better. See [Voice control](https://github.com/danvollans/cat-shelf/blob/main/wiki/voice-control.md).
+
 ## Windows
 
 Open the download. Windows may say "Windows protected your PC", because this free app has no paid signature: choose **More info**, then **Run anyway**. After that, Cat Shelf is in the Start menu, and its settings are in the cat's head next to the clock.
