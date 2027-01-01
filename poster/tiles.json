@@ -23,5 +23,15 @@
     {"action": "wakeup", "say": "do something", "note": "he gets busy again", "picture": "wheel_007", "color": "sunny"},
     {"action": "shutdown", "say": "shut down", "note": "the wall goes dark", "with": "screen", "color": "dark"},
     {"action": "startup", "say": "start up", "note": "the picture comes back", "picture": "walk_005", "with": "screen", "color": "sunny"}
+  ],
+  "projector": [
+    {"action": "show-cartoon", "say": "switch to the cartoon cat", "who": "cartoon", "picture": "sit_000"},
+    {"action": "show-goblin", "say": "switch to the goblin", "who": "goblin", "picture": "wheel_007"},
+    {"action": "show-normal", "say": "switch to the real cat", "who": "normal", "picture": "sit_023"},
+    {"action": "show-next", "say": "next character", "note": "who will it be?", "with": "everyone"},
+    {"action": "dark-on", "say": "dark mode on", "note": "black wall, white cat", "who": "cartoon", "picture": "sit_023", "with": "unlit", "color": "dark"},
+    {"action": "dark-off", "say": "dark mode off", "note": "bright wall, black cat", "who": "cartoon", "picture": "sit_023", "with": "lit", "color": "sunny"},
+    {"action": "picture-off", "say": "shut down", "note": "the wall goes dark", "with": "screen", "color": "dark"},
+    {"action": "picture-on", "say": "start up", "note": "the picture comes back", "who": "cartoon", "picture": "sit_035", "with": "screen", "color": "sunny"}
   ]
 }

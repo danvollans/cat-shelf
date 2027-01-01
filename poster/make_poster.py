@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Makes a poster of the voice commands to print: one US Letter page for the cat, one for the goblin.
+"""Makes a poster of the voice commands to print: a US Letter page each for the cat, the goblin and the projector.
 
-    python3 poster/make_poster.py                       the cartoon cat and the goblin, with your names from voice.json
+    python3 poster/make_poster.py                       all three, with your names from voice.json
     python3 poster/make_poster.py --look inverted       with the white cat
     python3 poster/make_poster.py --cat-name Ziggy      with another name
     python3 poster/make_poster.py --check               only check that every voice command is on it
@@ -28,9 +28,12 @@ sys.path.insert(0, str(REPO))
 import get_pictures                                                     # noqa: E402
 import voice                                                            # noqa: E402
 
-EXTRAS = ("shelves", "basket", "zzz", "yarn", "screen", "portal", "scribble")
+EXTRAS = ("shelves", "basket", "zzz", "yarn", "screen", "portal", "scribble", "lit", "unlit", "everyone")
 COLORS = ("dark", "sunny")
-KEYS = {"action", "say", "note", "picture", "with", "color"}
+KEYS = {"action", "say", "note", "picture", "with", "color", "who"}
+FOLDERS = {"normal": "cat_clips", "cartoon": "cat_clips_cartoon", "goblin": "goblin_clips"}
+SPARE = {"dark"}                        # "dark mode" alone: the poster has "dark mode on" and "dark mode off", which are clearer
+EVERYONE = (("normal", "sit_023"), ("goblin", "cast_000"), ("cartoon", "sit_035"))      # in the picture for "next character"
 BROWSERS = ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "microsoft-edge", "chrome",
             "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
             "/Applications/Chromium.app/Contents/MacOS/Chromium",
@@ -52,11 +55,16 @@ def find(folder, name):
     return path if path.exists() else path.with_suffix(".png")
 
 
-def problems(kind, tiles, commands, folders):
+def folder(mode, white=False):
+    """Where the pictures of a character are. The goblin has one look only."""
+    return FOLDERS[mode] + ("_white" if white and mode != "goblin" else "")
+
+
+def problems(kind, tiles, commands, modes):
     """Everything that would make the poster wrong or incomplete, in words."""
     out, known = [], [t.get("action") for t in tiles]
     for action, phrases in commands.items():
-        if action not in known:
+        if action not in known and action not in SPARE:
             out.append(f'the command "{phrases[0]}" is not on the poster. Add a line with "action": "{action}".')
     for t in tiles:
         name = f'"{t.get("say", t.get("action"))}"'
@@ -73,12 +81,16 @@ def problems(kind, tiles, commands, folders):
             out.append(f'{name}: "with" can be {", ".join(EXTRAS)}.')
         if t.get("color") not in (None, *COLORS):
             out.append(f'{name}: "color" can be {" or ".join(COLORS)}.')
-        if not t.get("picture") and t.get("with") != "screen":
+        if t.get("who") not in (None, *FOLDERS):
+            out.append(f'{name}: "who" can be {", ".join(FOLDERS)}.')
+            continue
+        if not t.get("picture") and t.get("with") not in ("screen", "everyone"):
             out.append(f'{name}: it needs a "picture".')
         wanted = [t.get("picture"), {"basket": "basket_000", "portal": "portal_swirl_000"}.get(t.get("with"))]
-        for folder in folders:
-            out += [f"{name}: there is no picture {folder}/{p}." for p in wanted
-                    if p and not find(folder, p).exists()]
+        drawn = [(m, p) for m in ([t["who"]] if t.get("who") else modes) for p in wanted if p]
+        for mode, p in EVERYONE if t.get("with") == "everyone" else drawn:
+            out += [f"{name}: there is no picture {f}/{p}." for f in dict.fromkeys((folder(mode), folder(mode, True)))
+                    if not find(f, p).exists()]
     return [f"{kind}: {p}" for p in dict.fromkeys(out)]
 
 
@@ -135,8 +147,24 @@ stroke-width="3"/><path fill="none" stroke="#a82450" stroke-width="2.6" stroke-l
 32C22 22 40 22 54 32M10 43C22 32 40 32 50 43M20 8C12 24 14 40 24 53M36 6C46 20 46 38 38 53"/></svg>'''
 
 
-def art(tile, clips):
+PROJECTOR = '''<svg class="hero" viewBox="0 0 190 130"><path d="M118 60L188 8V112L118 78Z" fill="#ffe08a"/><g stroke="#1d1430"
+stroke-width="5" stroke-linejoin="round"><path d="M26 92V108M96 92V108" stroke-linecap="round"/><rect x="6" y="36" width="110"
+height="58" rx="14" fill="#fff"/><circle cx="92" cy="66" r="19" fill="#8fd0dc"/></g><circle cx="92" cy="66" r="8"
+fill="#1d1430"/><path d="M22 54H52M22 66H52M22 78H52" stroke="#1d1430" stroke-width="5" stroke-linecap="round"/></svg>'''
+GEAR = '<svg class="gear" viewBox="-50 -50 100 100">' + "".join(
+    f'<rect x="-9" y="-49" width="18" height="98" rx="5" transform="rotate({a})"/>' for a in (0, 45, 90, 135)) \
+    + '<circle r="38"/><text y="18">?</text></svg>'
+
+
+def art(tile, clips, white):
     picture, extra = tile.get("picture"), tile.get("with")
+    if tile.get("who"):
+        # "Dark mode on" and "off" show what the wall looks like then, whatever the rest of the poster shows.
+        clips = Clips(folder(tile["who"], {"lit": False, "unlit": True}.get(extra, white)))
+    if extra == "everyone":
+        return '<div class="row">' + "".join(Clips(folder(m, white)).img(p) for m, p in EVERYONE) + "</div>"
+    if extra in ("lit", "unlit"):
+        return f'<div class="screen {extra}">{clips.img(picture)}</div>'
     if extra == "shelves":
         return SHELVES + clips.img(picture, "height:82%;margin-bottom:10%")
     if extra == "basket":
@@ -154,15 +182,15 @@ def art(tile, clips):
     return clips.img(picture)
 
 
-def page(kind, name, who, hero, tiles, clips, footer=""):
+def page(kind, name, who, hero, tiles, clips=None, footer="", white=False):
     boxes = "".join(
-        f'<div class="tile {t.get("color", "")}"><div class="art">{art(t, clips)}</div><b>{html.escape(t["say"])}</b>'
+        f'<div class="tile {t.get("color", "")}"><div class="art">{art(t, clips, white)}</div><b>{html.escape(t["say"])}</b>'
         + (f'<i>{html.escape(t["note"])}</i>' if t.get("note") else "") + "</div>" for t in tiles)
     columns = 3 if len(tiles) <= 15 else 4
     size = {3: 23 if len(tiles) <= 9 else 20, 4: 16}[columns]
-    return f'''<section class="{kind}" style="--columns:{columns};--size:{size}pt"><header>{clips.img(hero)}<div>
-<small>Always start with</small><h1>“Hey {html.escape(name)}!”</h1>
-<p><span>?</span> pops up when {html.escape(who)} is listening. Then say:</p></div></header>
+    return f'''<section class="{kind}" style="--columns:{columns};--size:{size}pt"><header>{clips.img(hero) if clips else hero}<div>
+<small>{"Always start with" if clips else "Whoever is on the wall, start with"}</small><h1>“Hey {html.escape(name)}!”</h1>
+<p>{"<span>?</span>" if clips else GEAR} pops up when {html.escape(who)} is listening. Then say:</p></div></header>
 <main>{boxes}</main><footer>{footer}</footer></section>'''
 
 
@@ -172,8 +200,10 @@ section{width:8.5in;height:11in;padding:.42in .45in .3in;display:flex;flex-direc
 section:last-child{break-after:auto}
 .white{--main:#5b3a9e;--ink:#fff;--soft:#cdbcf0;--deep:#a88fe0}.black{--main:#b79cec;--ink:#1d1430;--soft:#e6dcfa;--deep:#b79cec}
 .goblin{--main:#2f6b2a;--ink:#fff;--soft:#e4efc6;--deep:#b9d684}
+.projector{--main:#17607a;--ink:#fff;--soft:#d3ecf2;--deep:#97cddb}
 header{background:var(--main);color:var(--ink);border-radius:.3in;height:1.95in;display:flex;align-items:center;gap:.3in;
-padding:.12in .4in;flex:none}header img{height:1.7in}header div{flex:1;min-width:0}
+padding:.12in .4in;flex:none}header img,.hero{height:1.7in}.hero{height:1.35in}.gear{height:1.9em;vertical-align:middle;fill:#fff}
+.gear text{fill:#1d1430;font-size:50px;font-weight:700;text-anchor:middle}header div{flex:1;min-width:0}
 small{font-size:19pt;font-weight:600}h1{font-size:54pt;line-height:1;font-weight:700;white-space:nowrap}
 p{font-size:16pt;font-weight:600;margin-top:.08in;white-space:nowrap}p span{display:inline-block;background:#fff;color:#1d1430;
 border-radius:50%;width:1.45em;line-height:1.45em;text-align:center;font-weight:700}
@@ -190,6 +220,8 @@ stroke-width:5;paint-order:stroke;stroke-linejoin:round}.scribble{right:0;top:0;
 .shelves{left:0;bottom:0;width:100%;fill:#8a5a34}
 .screen{height:92%;aspect-ratio:1.45;max-width:96%;background:#0c0814;border:.05in solid #fff;border-radius:.1in;display:flex;
 justify-content:center;align-items:flex-end;padding:.06in}.on{background:var(--main)}.screen img{height:100%}
+.lit{background:#cdbcf0}.row{position:relative;height:100%;width:100%}
+.row img{position:absolute;bottom:0;left:0;height:62%}.row img:first-child{transform:scaleX(-1)}.row img:nth-child(2){left:36%;height:94%}.row img:nth-child(3){left:auto;right:-1%}
 footer{height:.2in;font-size:7.5pt;font-weight:600;text-align:center;padding-top:.07in;color:#555;flex:none}'''
 # Long names and long commands get smaller letters until they fit.
 FIT = '''document.fonts.ready.then(()=>{const shrink=(e,bad)=>{let s=parseFloat(getComputedStyle(e).fontSize);
@@ -213,10 +245,22 @@ def print_pdf(page_file, pdf, browser):
     return None if pdf.exists() else done.stderr[-500:] or "it made no file"
 
 
+def titled(name):
+    return " ".join(w[:1].upper() + w[1:] for w in name.split())
+
+
+def switch_words(tile, names):
+    """ "Switch to Ziggy" where a character has a name of its own, and "switch to the goblin" where it has not."""
+    mode = tile["action"].removeprefix("show-")
+    name = voice.plain(names.get(mode, ""))
+    own = name not in ("", "cat", "goblin") and [voice.plain(names[m]) for m in FOLDERS].count(name) == 1
+    return {**tile, "say": f"switch to {titled(name)}"} if own else tile
+
+
 def main():
     ap = argparse.ArgumentParser(description="Make a poster of the voice commands to print.")
-    ap.add_argument("--mode", choices=("normal", "cartoon", "goblin"), action="append",
-                    help="who gets a page; give it more than once for more pages (default: cartoon and goblin)")
+    ap.add_argument("--mode", choices=(*FOLDERS, "projector"), action="append",
+                    help="who gets a page; give it more than once for more pages (default: cartoon, goblin and projector)")
     ap.add_argument("--look", choices=("normal", "inverted"), default="normal", help="inverted: the white cat")
     ap.add_argument("--cat-name", help="default: the name in voice.json")
     ap.add_argument("--goblin-name", help="default: the name in voice.json")
@@ -229,9 +273,11 @@ def main():
         tiles = json.loads((HERE / "tiles.json").read_text(encoding="utf-8"))
     except ValueError as e:
         sys.exit(f"tiles.json has a typing mistake: {e}")
-    wrong = problems("goblin", tiles["goblin"], voice.COMMANDS["goblin"], ["goblin_clips"])
-    for mode, folder in (("normal", "cat_clips"), ("cartoon", "cat_clips_cartoon")):
-        wrong += problems("cat", tiles["cat"], voice.COMMANDS[mode], [folder, folder + "_white"])
+    wrong = problems("goblin", tiles["goblin"], voice.COMMANDS["goblin"], ["goblin"])
+    for mode in ("normal", "cartoon"):
+        wrong += problems("cat", tiles["cat"], voice.COMMANDS[mode], [mode])
+    shown = {a: names for a, names in voice.switches(dict(voice.DEFAULTS)).items() if a.removeprefix("show-") in FOLDERS}
+    wrong += problems("projector", tiles["projector"], {**voice.PROJECTOR, **shown}, [])
     if wrong:
         sys.exit("The poster does not fit the voice commands. Change poster/tiles.json:\n- " + "\n- ".join(dict.fromkeys(wrong)))
     if args.check:
@@ -242,18 +288,22 @@ def main():
         names = voice.settings()
     except ValueError as e:
         sys.exit(str(e))
-    pages = []
-    for mode in dict.fromkeys(args.mode or ["cartoon", "goblin"]):
-        kind = "goblin" if mode == "goblin" else "cat"
-        name = (args.goblin_name if kind == "goblin" else args.cat_name) or names[mode]
-        name = " ".join(w[:1].upper() + w[1:] for w in name.split())
-        if kind == "goblin":
-            pages.append(page("goblin", name, "he", "toss_000", tiles[kind], Clips("goblin_clips"),
+    cats = [m for m in ("normal", "cartoon") if m in (args.mode or ())] or ["cartoon"]
+    names.update({m: args.cat_name for m in cats if args.cat_name})
+    names["goblin"] = args.goblin_name or names["goblin"]
+    white, pages = args.look == "inverted", []
+    for mode in dict.fromkeys(args.mode or ["cartoon", "goblin", "projector"]):
+        name = titled(names[mode])
+        if mode == "projector":
+            lines = [switch_words(t, names) for t in tiles["projector"]]
+            pages.append(page(mode, name, "the projector" if name.lower() == mode else name, PROJECTOR, lines, white=white,
+                              footer="Goblin model by milakpro, CC BY 4.0, changed"))
+        elif mode == "goblin":
+            pages.append(page(mode, name, "he", "toss_000", tiles[mode], Clips(folder(mode)),
                               "Goblin model by milakpro, CC BY 4.0, changed"))
         else:
-            folder = ("cat_clips" if mode == "normal" else "cat_clips_cartoon") + ("_white" if args.look == "inverted" else "")
-            pages.append(page("white" if args.look == "inverted" else "black", name,
-                              "the cat" if name.lower() == "cat" else name, "sit_035", tiles[kind], Clips(folder)))
+            pages.append(page("white" if white else "black", name, "the cat" if name.lower() == "cat" else name, "sit_035",
+                              tiles["cat"], Clips(folder(mode, white))))
     fonts = "".join(f'@font-face{{font-family:Fredoka;font-weight:{w};src:url('
                     f'{data(HERE / f"fredoka-latin-{w}-normal.woff2", "font/woff2")})}}' for w in (600, 700))
     # Rows share the height that the title leaves: 11 - .42 - 1.95 - .16 - .2 - .3 inches.
