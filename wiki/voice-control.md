@@ -79,6 +79,29 @@ To learn them by heart, [print them as a poster](poster.md).
 | Make the picture black | **"shut down"** | "turn off" |
 | Bring the picture back | **"start up"** | "turn on", "wake up" |
 
+### Talk to the projector
+
+"Hey projector" works whoever is on the wall. A gear with a **?** appears at the top of the picture.
+
+| Say "hey projector", then | Or | |
+| --- | --- | --- |
+| **"switch to the goblin"** | "show me the goblin", or only "goblin" | Shows the goblin |
+| **"switch to the cartoon cat"** | | Shows the cartoon cat |
+| **"switch to the black cat"** | "real cat" | Shows the realistic cat |
+| **"switch to Zap"** | | Shows a [module](modules.md), by its name |
+| **"next character"** | "switch character" | Shows the next one in the list, modules included |
+| **"dark mode on"** | "turn on dark mode" | A black wall and a white cat |
+| **"dark mode off"** | "turn off dark mode", "light mode" | The lit wall and the black cat again |
+| **"shut down"**, **"start up"** | | As above |
+
+The names you chose work too: "switch to Ziggy". If two of them have the same name, use the words in this table.
+
+- A switch reads other pictures first, so the picture is black with a loading bar for a while: about 5 seconds on a fast computer, longer on a small board. Then say "hey" and the new name: the old one no longer counts.
+- "Dark mode" changes only the colors. A cat that sleeps stays asleep.
+- After a restart, the projector goes back to the options you start it with. The [desktop widget](desktop-widget.md) keeps what you said.
+
+### Good to know
+
 **Sleep and chill** have no time limit. The cat sleeps under comic Zs, and the goblin tosses his knife under an angry scribble. While they rest they answer to their name, but do nothing you ask, except wake up and shut down. Then they go back to their usual routine.
 
 After **"shut down"** the program keeps running and listening, but shows nothing. It does not switch off the board or the projector. Most projectors still show black as a faint grey. "Start up" shows a resting cat still asleep; "wake up" brings back the picture and wakes the cat too.
@@ -93,7 +116,8 @@ A command that your wall has no room for is ignored. [Characters](characters.md)
 {
   "normal": "cat",
   "cartoon": "ziggy",
-  "goblin": "goblin"
+  "goblin": "goblin",
+  "projector": "projector"
 }
 ```
 
@@ -103,6 +127,7 @@ These lines are optional:
 
 | Line | What it does |
 | --- | --- |
+| `"sensitivity": "high"` | How easily it takes something for a name: `low`, `medium` or `high`. Without it, `medium`. With `high` it hears you best, but it also reacts to a lot of ordinary talk. |
 | `"seconds": 8` | How long they wait for a command, from 2 to 30. Without it, 6. |
 | `"sounds_like": {"ziggy": ["ziggee", "siggy"]}` | More ways to say a name that it often misses. Write them the way they sound. |
 | `"microphone": "plughw:CARD=Device"` | Use this microphone. `arecord -L` lists the names. Without it, the first USB one. On a Mac, use a name from **Sound > Input**. |
@@ -120,11 +145,12 @@ This shows how loud your voice arrives and what it hears, without the picture. S
 - **"No such device"** or **"Device or resource busy"**: it dropped off its USB port. Try another one, best a USB 3 port.
 - **"only silence so far"**: the microphone is muted, or on a Mac, Terminal may not use it.
 - **Nothing appears when you talk**: come closer, or turn the microphone up with `alsamixer` (F6 picks the microphone, F4 shows its volume).
-- **You have to raise your voice**: it makes quiet voices louder by itself, so look at the volume bar. If the bar hardly moves when you talk, the microphone is far away, turned down, or not the one you think: its name is in the "listening on" line. An echoing room makes it harder too.
-- **It misses the name**: add spellings with `sounds_like`, or choose a longer name.
+- **It reacts when nobody called**: set `sensitivity` to `low`.
+- **You have to raise your voice**: set `sensitivity` to `high`. It makes quiet voices louder by itself, so look at the volume bar. If the bar hardly moves when you talk, the microphone is far away, turned down, or not the one you think: its name is in the "listening on" line. An echoing room makes it harder too.
+- **It misses the name**: set `sensitivity` to `high`, add spellings with `sounds_like`, or choose a longer name.
 
 While the cat plays, the same messages are in `~/cat.log`.
 
 ## How well it works
 
-It works on a real Orange Pi 3B. How well it understands different people across a room has not been measured: the careful tests used computer-made voices. Quiet voices are made louder first. Two recognizers then listen side by side, because each catches what the other misses. Children are harder to understand than adults, so both also listen to a slowed-down copy of the sound, which makes a high voice deeper. It would rather react once too often than miss you, so a **?** may show up when nobody called. Talk clearly, and expect it to miss some.
+It works on a real Orange Pi 3B. How well it understands different people across a room has not been measured: the careful tests used computer-made voices. Quiet voices are made louder first. Two recognizers then listen side by side, because each catches what the other misses. Children are harder to understand than adults, so both also listen to a slowed-down copy of the sound, which makes a high voice deeper. It would rather react once too often than miss you, so a **?** shows up now and then when nobody called. Talk clearly, and expect it to miss some.

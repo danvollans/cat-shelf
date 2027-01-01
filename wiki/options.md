@@ -13,7 +13,7 @@ All of these work with `python3 ~/cat-shelf/cat_shelf.py`. Those for playing als
 | --- | --- | --- | --- |
 | `--mode` | `normal`, `cartoon`, `goblin`, or a [module](modules.md) | `normal` | Who appears. See [Characters](characters.md). |
 | `--shelves` | `real`, `project` | `real` | `project` draws wooden shelves where your setup has them, for a wall without any. See [below](#drawn-shelves). |
-| `--look` | `normal`, `inverted` | `normal` | `inverted` is for a dark room. See [below](#for-a-dark-room). |
+| `--dark-mode` | `on`, `off` | `off` | For a dark room. See [below](#for-a-dark-room). Its old name, `--look inverted`, still works. |
 | `--yarn` | `on`, `off` | `off` | The cat also plays with a ball of yarn. With `--shelves project` the ball is drawn too. |
 | `--voice` | `on`, `off` | `off` | Listen for a name and commands. Needs a microphone. See [Voice control](voice-control.md). |
 | `--partial` | `left`, `right` | the whole picture | Use only that part of the picture and leave the rest black |
@@ -52,7 +52,7 @@ Each side and percent has a setup of its own, [saved separately](setup-on-the-wa
 
 ## For a dark room
 
-Normally the projector lights the wall, and the cat is the dark part. In a dark room you can see where that light ends. `--look inverted` turns it around: the wall stays black, so only the things on it show.
+Normally the projector lights the wall, and the cat is the dark part. In a dark room you can see where that light ends. `--dark-mode on` turns it around: the wall stays black, so only the things on it show.
 
 ![The white cat on a black wall](images/inverted.jpg)
 

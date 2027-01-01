@@ -17,6 +17,7 @@ Cat model: "3D Black and white Cat rigged" by cherrsie, TurboSquid 2253779
 "Rigged and animated Cat" by JonasDichelle, blendswap.com/blend/18519, CC-BY 4.0.
 """
 import argparse
+import gc
 import json
 import math
 import os
@@ -38,7 +39,7 @@ CONFIG = DATA / "shelves.json"
 PICTURES = get_pictures.PICTURES                            # not in Git: get_pictures.py downloads them
 CLIPS = PICTURES / "cat_clips"
 MODES = {"normal": CLIPS, "cartoon": PICTURES / "cat_clips_cartoon", "goblin": PICTURES / "goblin_clips"}      # who to show
-WHITE = {"normal": PICTURES / "cat_clips_white", "cartoon": PICTURES / "cat_clips_cartoon_white"}     # --look inverted
+WHITE = {"normal": PICTURES / "cat_clips_white", "cartoon": PICTURES / "cat_clips_cartoon_white"}     # --dark-mode on
 SHELF = HERE / "shelf"        # pictures of the wood and the brackets, for --shelves project
 LONG_SHELF = 1.6              # from this many cat lengths, a drawn shelf gets three brackets
 FPS = 48                      # twice the 24 frames a second of the cat clips
@@ -56,6 +57,11 @@ DEFAULTS = {
     "light": 1.0,             # brightness of the light on the wall
 }
 PERCENT = 50                  # how much of the picture --partial uses, unless --percent says otherwise
+
+
+def folder_of(mode, dark):
+    """Where somebody's pictures are. In dark mode only the cats look different."""
+    return dark and WHITE.get(mode) or {**MODES, **characters.find()}[mode]
 
 
 def part_setup(percent):
@@ -1138,6 +1144,8 @@ class App:
                  inverted=False, yarn=False, side=None, percent=PERCENT, ears=None, seconds=6):
         self.ears, self.seconds = ears, seconds     # voice control, and how long it waits for a command
         self.asleep, self.open, self.fade, self.sign = False, 0.0, None, None
+        self.switch = None                          # called with (mode, dark), one of them None, for "hey projector"
+        self.order, self.heeding, self.settle = None, 0.0, 0.0      # what the projector was told, and seconds left to say and correct it
         self.clock, self.comics = 0.0, {}           # for what is drawn over a resting character's head
         self.project = project              # draw the shelves too, for a wall without any
         self.inverted = inverted            # a black wall and a white cat, for a dark room
@@ -1272,14 +1280,20 @@ class App:
     def set_mode(self, mode):
         self.mode, self.selected, self.dragging = mode, 0, False
         self.asleep, self.fade, self.sign = False, None, None
+        self.order, self.heeding = None, 0.0
         pygame.mouse.set_visible(mode != "play")
         self.build()
+        self.paint()
+
+    def paint(self):
+        """Make the background, and read the pictures of who is in front of it."""
         self.back = self.light
-        if mode == "play" and self.inverted:                # setup keeps its light, to see the lines by
+        if self.mode == "play" and self.inverted:           # setup keeps its light, to see the lines by
             self.back = pygame.Surface((self.w, self.h)).convert()
-        if mode == "play" and self.cat:
+        if self.mode == "play" and self.cat:
             self.screen.fill((0, 0, 0))
             pygame.display.flip()
+            gc.collect()                                    # whoever was here before holds many pictures
             self.frames.load(max(self.local(*c.on_shelf(i, 0.5))[0]
                                  for c in [self.cat] for i in range(len(c.shelves))), self.loading)
             if self.project:
@@ -1287,6 +1301,20 @@ class App:
         self.screen.blit(self.back, (0, 0))
         pygame.display.flip()
         self.dirty = []
+
+    def show(self, folder, dark):
+        """Somebody else, or the same one in dark mode or out of it, while the program runs."""
+        same = self.frames.folder == folder
+        self.asleep, self.fade, self.sign, self.inverted = False, None, None, dark
+        if not same:
+            old, self.frames = self.frames.meta, Frames(folder)
+            same = {**old, "clips": 0} == {**self.frames.meta, "clips": 0} and \
+                {k: len(v) for k, v in old["clips"].items()} == self.frames.count
+        if same and self.mode == "play" and self.cat:       # only its colour changes, so it stays where it is, asleep or not
+            self.cat.frames = self.frames
+            self.paint()
+        else:
+            self.set_mode(self.mode)
 
     def build(self):
         """Recompute the wall mapping and restart the cat from the settings."""
@@ -1448,6 +1476,8 @@ class App:
                 self.sign = None
                 if self.cat.mood:
                     new.append(self.draw_mood())
+        if self.heeding > 0:
+            new.append(self.draw_bubble(self.w / 2, 0.09 * self.h, max(32, round(0.08 * self.h)), self.order, gear=True))
         pygame.display.update([r.move(self.left, 0) for r in self.dirty + new])
         self.dirty = new
 
@@ -1493,10 +1523,20 @@ class App:
         if self.sign:                                   # glides along, so that it does not shake with every picture
             x, y = lerp(self.sign[0], x, 0.12), lerp(self.sign[1], y, 0.12)
         self.sign = x, y
+        return self.draw_bubble(x, y, size, self.cat.wish)
+
+    def draw_bubble(self, x, y, size, known, gear=False):
+        """"?" or "!" in a circle, or in a gear when it is the projector that listens."""
         img = pygame.Surface((size * 4, size * 4), pygame.SRCALPHA)
-        for r, colour in ((2.0, (70, 60, 80)), (1.84, (255, 255, 255))):
-            pygame.draw.circle(img, colour, (size * 2, size * 2), r * size)
-        text = pygame.font.Font(None, size * 4).render("!" if self.cat.wish else "?", True, (70, 60, 80))
+        rim, r = (70, 60, 80), 1.55 if gear else 2.0
+        if gear:
+            for i in range(8):
+                out, side = pygame.Vector2(1, 0).rotate(45 * i), pygame.Vector2(0, 1).rotate(45 * i)
+                corners = [(1.3, -0.42), (2.0, -0.3), (2.0, 0.3), (1.3, 0.42)]
+                pygame.draw.polygon(img, rim, [(out * a + side * b + (2, 2)) * size for a, b in corners])
+        for k, colour in ((r, rim), (r - 0.16, (255, 255, 255))):
+            pygame.draw.circle(img, colour, (size * 2, size * 2), k * size)
+        text = pygame.font.Font(None, round(size * (3.1 if gear else 4))).render("!" if known else "?", True, rim)
         img.blit(text, text.get_rect(center=(size * 2, size * 2.1)))
         img = pygame.transform.smoothscale(img, (size, size))
         at = img.get_rect(center=(round(x), round(y))).clamp(self.screen.get_rect())
@@ -1512,25 +1552,57 @@ class App:
         """A name or a command. Commands count only for a few seconds after the name."""
         if self.mode != "play" or not self.cat:
             return
-        if word == "wake":
+        if word == "projector":
+            if self.switch:
+                self.heeding, self.order = self.seconds, None
+        elif word.startswith(("show-", "dark", "picture-")):
+            self.take_order(word)
+        elif word == "wake":
             self.open = self.seconds
             if not self.asleep:
                 self.cat.call(self.seconds)
         elif self.asleep:
             if word in ("startup", "wakeup") and self.open > 0:
-                self.asleep, self.fade, self.open, self.sign = False, None, 0.0, None
-                self.screen.blit(self.back, (0, 0))
-                pygame.display.flip()
-                self.dirty = []
+                self.picture_on()
                 if word == "wakeup":
                     self.cat.wake()
         elif word == "shutdown":
             if self.cat.called:
-                self.asleep, self.open = True, 0.0
-                self.cat.called, self.cat.listening, self.cat.wish = False, False, None
-                self.fade = 1.0, self.screen.copy()
+                self.picture_off()
         else:
             self.cat.command(word)
+
+    def take_order(self, word):
+        """Something for the projector. A moment later it is done, unless more of the sentence follows."""
+        def rank(w):                        # "cat" is the end of "cartoon cat", and "dark mode" the start of "dark mode off"
+            return {None: -1, "show-normal": 0, "dark": 0, "dark-on": 1}.get(w, 2)
+        if self.heeding > 0 and rank(word) >= rank(self.order):
+            self.order, self.settle = word, 0.9
+
+    def obey(self):
+        """Do what the projector was told."""
+        what, self.order, self.heeding = self.order, None, 0.0
+        if what == "picture-on":
+            self.picture_on()
+        elif what == "picture-off":
+            self.picture_off()
+        elif what.startswith("show-"):
+            self.switch(what[5:], None)
+        else:
+            self.switch(None, not self.inverted if what == "dark" else what == "dark-on")
+
+    def picture_on(self):
+        if self.asleep:
+            self.asleep, self.fade, self.open, self.sign = False, None, 0.0, None
+            self.screen.blit(self.back, (0, 0))
+            pygame.display.flip()
+            self.dirty = []
+
+    def picture_off(self):
+        if not self.asleep:
+            self.asleep, self.open = True, 0.0
+            self.cat.called, self.cat.listening, self.cat.wish = False, False, None
+            self.fade = 1.0, self.screen.copy()
 
     def sleep(self, dt):
         """After "shut down": fade to black, and stay black until "start up"."""
@@ -1795,6 +1867,10 @@ class App:
         self.clock += dt
         for word in self.ears.words() if self.ears else ():
             self.hear(word)
+        self.heeding -= dt
+        self.settle -= dt
+        if self.order and self.settle <= 0:
+            self.obey()
         if self.asleep:
             self.sleep(dt)
         elif self.mode == "play":
@@ -1959,6 +2035,39 @@ def record(app, path, seconds, mock, fps=FPS):
         raise SystemExit("ffmpeg could not write the video.")
 
 
+class Switch:
+    """Does what "hey projector" asks for: shows somebody else, or switches dark mode, and listens to the right name."""
+
+    def __init__(self, app, mode, ears):
+        self.app, self.mode, self.ears = app, mode, ears
+        app.switch, app.ears = self, ears(mode)
+
+    def __call__(self, mode, dark):
+        app, before = self.app, (self.mode, self.app.inverted)
+        there = {**MODES, **characters.find()}
+        if mode == "next":
+            order = list(there)
+            mode = order[(order.index(self.mode) + 1) % len(order)] if self.mode in order else order[0]
+        mode, dark = mode or self.mode, app.inverted if dark is None else dark
+        if (mode, dark) == before:
+            return app.picture_on()
+        try:
+            self.show(mode, dark)
+        except Exception as e:                              # pictures that are gone, or a module with a mistake
+            print(f"Note: {mode} can't be shown: {type(e).__name__}: {e}", flush=True)
+            self.show(*before)
+
+    def show(self, mode, dark):
+        if mode in MODES and get_pictures.missing():        # it started with a module, which needs none of these
+            self.app.screen.fill((0, 0, 0))
+            get_pictures.get(self.app.loading)
+        folder = folder_of(mode, dark)
+        if mode != self.mode:
+            self.app.ears.close()                           # first, because only one can use the microphone
+            self.app.ears, self.mode = self.ears(mode), mode
+        self.app.show(folder, dark)
+
+
 def main():
     ap = argparse.ArgumentParser(description="Projection-map a cat onto real shelves.")
     ap.add_argument("--setup", action="store_true", help="line the picture up with your shelves first; needs a keyboard and mouse")
@@ -1967,8 +2076,9 @@ def main():
                     help="who to show: the normal cat, a cartoon cat, a goblin, or a module from characters/ (default: normal)")
     ap.add_argument("--shelves", choices=("real", "project"), default="real",
                     help="real: your wall has shelves; project: draw them too, where the setup has them (default: real)")
-    ap.add_argument("--look", choices=("normal", "inverted"), default="normal",
-                    help="inverted: for a dark room; a black wall with a white cat (default: normal)")
+    ap.add_argument("--dark-mode", choices=("on", "off"), default="off",
+                    help="on: for a dark room; a black wall with a white cat (default: off)")
+    ap.add_argument("--look", choices=("normal", "inverted"), help=argparse.SUPPRESS)      # its old name
     ap.add_argument("--yarn", choices=("on", "off"), default="off",
                     help="on: the cat also plays with a ball of yarn (default: off)")
     ap.add_argument("--partial", choices=("left", "right"),
@@ -1990,7 +2100,7 @@ def main():
     percent = PERCENT if args.percent is None else args.percent
     if not 20 <= percent <= 80:
         ap.error("--percent must be from 20 to 80")
-    ears, config_voice = None, {"seconds": 6}
+    app, config_voice = None, {"seconds": 6}
     if args.voice == "on" and not args.video:               # a video has nobody to listen to
         import voice
         try:
@@ -2002,9 +2112,7 @@ def main():
             if own.exists() and Path(sys.prefix).resolve() != own.parent.parent.resolve():
                 os.execv(own, [str(own), "-u", *sys.argv])
             ap.error(voice.missing())
-    folder = {**MODES, **modules}[args.mode]
-    if args.look == "inverted":                             # the goblin keeps his own colours
-        folder = WHITE.get(args.mode, folder)
+    dark = args.dark_mode == "on" or args.look == "inverted"
     config = part_config(args.partial, percent) if args.partial else CONFIG
     if not config.exists() and not args.setup:
         print(f"Note: there is no {config.name} yet, so the shelves are in their default places. Add --setup to move them.")
@@ -2031,18 +2139,18 @@ def main():
         screen = pygame.display.set_mode((0, 0), pygame.FULLSCREEN)
     pygame.display.set_caption("Cat shelf")
     try:
-        app = App(screen, setup=args.setup, layout=layout, frames=Frames(folder),
-                  project=args.shelves == "project", inverted=args.look == "inverted", yarn=args.yarn == "on", side=args.partial, percent=percent,
+        app = App(screen, setup=args.setup, layout=layout, frames=Frames(folder_of(args.mode, dark)),
+                  project=args.shelves == "project", inverted=dark, yarn=args.yarn == "on", side=args.partial, percent=percent,
                   config=config, seconds=config_voice["seconds"])
         if args.video:
             record(app, args.video, args.seconds, args.mock_wall, args.fps)
         else:
             if args.voice == "on":
-                app.ears = ears = voice.Ears(args.mode)
+                Switch(app, args.mode, voice.Ears)
             app.run()
     finally:
-        if ears:
-            ears.close()
+        if app and app.ears:
+            app.ears.close()
         pygame.quit()
 
 

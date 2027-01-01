@@ -108,7 +108,7 @@ class Glass(cat_shelf.App):
         w, h = size
         self.pixels = bytearray(4 * w * h)              # shared by pygame, which paints, and Qt, which shows
         self.image = QImage(self.pixels, w, h, 4 * w, QImage.Format.Format_ARGB32_Premultiplied)
-        self.tick, self.changed, self.shown = tick, [], None
+        self.tick, self.changed, self.shown, self.gear = tick, [], None, False
         self.wall = {"shelves": [[[a / w, y / h], [b / w, y / h]] for a, y, b in shelves], "cat_size": cat / w}
         super().__init__(pygame.image.frombuffer(self.pixels, size, "BGRA"), config=self, frames=frames,
                          project=True, yarn=yarn, seconds=seconds)
@@ -155,17 +155,20 @@ class Glass(cat_shelf.App):
         c = self.cat
         now = (c.frame, c.right, c.x, c.y, c.tilt, getattr(c, "seen", True), getattr(c, "cut", None),
                [(g["x"], g["clip"], g["i"]) for g in getattr(c, "portals", ())])
-        if now != self.shown or c.called or c.mood or self.sign:
+        if now != self.shown or c.called or c.mood or self.sign or self.heeding > 0 or self.gear:
+            self.gear = self.heeding > 0
             before = self.dirty
             super().draw_play()
             self.changed += before + self.dirty
             self.shown = now
 
-    def hear(self, word):
-        was = self.asleep
-        super().hear(word)
-        if was != self.asleep:
-            self.changed, self.shown = [self.screen.get_rect()], None
+    def picture_on(self):
+        super().picture_on()
+        self.changed, self.shown = [self.screen.get_rect()], None
+
+    def picture_off(self):
+        super().picture_off()
+        self.changed, self.shown = [self.screen.get_rect()], None
 
     def sleep(self, dt):
         """After "shut down": fade away, and stay away until "start up"."""
@@ -526,7 +529,7 @@ class Widget:
         menu.addAction("Move the shelves...").triggered.connect(self.arrange)
         menu.addSeparator()
         cat = s["character"] in cat_shelf.WHITE
-        choice(menu, "Inverted (white cat)", s["inverted"], lambda on: self.change(inverted=on), cat)
+        choice(menu, "Dark mode (white cat)", s["inverted"], lambda on: self.change(inverted=on), cat)
         choice(menu, "Yarn", s["yarn"], lambda on: self.change(yarn=on), cat)
         text = "Voice control (installing...)" if self.installing else "Voice control"
         if s["voice"] and not self.installing:
@@ -701,6 +704,7 @@ class Widget:
                       [[(a - box.x()) * k, (y - box.y()) * k, (b - box.x()) * k] for a, y, b in shelves],
                       size * k, self.frames, self.seconds(), s["yarn"], tick)
         over.glass = glass
+        glass.switch = self.switch
         self.listen()
         over.update()
         self.last = self.placed = time.perf_counter()
@@ -719,6 +723,16 @@ class Widget:
         if self.ears and self.ears.silent and not self.warned:
             self.warned = True
             self.tray.showMessage("The cat can't hear anything", "Is the microphone switched off?" + voice.ALLOW)
+
+    def switch(self, mode, dark):
+        """Told by voice: "hey projector, switch to the goblin". The same as choosing it in the menu."""
+        s, all_of_them = self.settings, list(everyone())
+        if mode == "next":
+            mode = all_of_them[(all_of_them.index(s["character"]) + 1) % len(all_of_them)]
+        new = {"character": mode} if mode else {"inverted": dark}
+        if all(s[k] == v for k, v in new.items()):
+            return self.overlay.glass.picture_on()
+        QTimer.singleShot(0, lambda: self.change(**new))        # not in the middle of a step: it makes a new picture
 
     def arrange(self):
         if self.arranger or self.busy:
@@ -819,13 +833,14 @@ def main():
     ap = argparse.ArgumentParser(description="The cat as a desktop widget. What you choose here is kept, as in its menu.")
     ap.add_argument("--mode", choices=everyone(), help="who to show")
     ap.add_argument("--shelves", type=int, choices=(1, 2), help="how many shelves")
-    ap.add_argument("--look", choices=("normal", "inverted"), help="inverted: a white cat")
+    ap.add_argument("--look", choices=("normal", "inverted"), help=argparse.SUPPRESS)       # the old name of --dark-mode
+    ap.add_argument("--dark-mode", choices=("on", "off"), help="on: a white cat")
     ap.add_argument("--voice", choices=("on", "off"), help='listen for "hey cat" and a command')
     ap.add_argument("--yarn", choices=("on", "off"), help="the cat also plays with a ball of yarn")
     ap.add_argument("--test", metavar="PICTURE", help=argparse.SUPPRESS)       # run for a few seconds, save a picture, stop
     args = ap.parse_args()
     new = {}
-    for key, value in {"character": args.mode, "shelves": args.shelves, "inverted": args.look and args.look == "inverted",
+    for key, value in {"character": args.mode, "shelves": args.shelves, "inverted": args.dark_mode == "on" if args.dark_mode else args.look and args.look == "inverted",
                        "voice": args.voice and args.voice == "on", "yarn": args.yarn and args.yarn == "on"}.items():
         if value is not None:
             new[key] = value

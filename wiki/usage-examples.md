@@ -29,8 +29,8 @@ You don't have to stop first. Starting again with other options replaces what is
 ## In a dark room
 
 ```bash
-~/cat-shelf/start.sh --look inverted --shelves project                  # a white cat on wooden shelves, nothing else
-~/cat-shelf/start.sh --look inverted --shelves project --mode cartoon
+~/cat-shelf/start.sh --dark-mode on --shelves project                  # a white cat on wooden shelves, nothing else
+~/cat-shelf/start.sh --dark-mode on --shelves project --mode cartoon
 ```
 
 ## With yarn
@@ -46,7 +46,7 @@ You don't have to stop first. Starting again with other options replaces what is
 ```bash
 ~/cat-shelf/voice_setup.sh                                          # once
 ~/cat-shelf/start.sh --voice on                                     # then say "hey cat, scratch the wall"
-~/cat-shelf/start.sh --voice on --mode goblin --look inverted       # "hey goblin, do a backflip"
+~/cat-shelf/start.sh --voice on --mode goblin --dark-mode on       # "hey goblin, do a backflip"
 ~/cat-shelf/start.sh at-boot --voice on --mode cartoon              # listen from power-on
 ```
 
@@ -123,7 +123,7 @@ python3 cat_shelf.py --seconds 600 --size 1280x720 --fps 24 --video cat-loop.mp4
 # the cartoon cat on the left 60 percent, with drawn shelves
 python3 cat_shelf.py --partial left --percent 60 --mode cartoon --shelves project --seconds 600 --size 1280x720 --fps 24 --video cartoon-left-60.mp4
 # a white cartoon cat for a dark room
-python3 cat_shelf.py --look inverted --mode cartoon --shelves project --seconds 600 --size 1280x720 --fps 24 --video cat-dark.mp4
+python3 cat_shelf.py --dark-mode on --mode cartoon --shelves project --seconds 600 --size 1280x720 --fps 24 --video cat-dark.mp4
 # the goblin, half an hour
 python3 cat_shelf.py --mode goblin --shelves project --seconds 1800 --size 1280x720 --fps 24 --video goblin-long.mp4
 # full HD and extra smooth, for a stronger player

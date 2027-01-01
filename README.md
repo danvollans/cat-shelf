@@ -60,7 +60,7 @@ These work over SSH, with only the projector plugged in:
 | --- | --- |
 | `--mode cartoon`, `--mode goblin` | Show the cartoon cat or the goblin |
 | `--shelves project` | Draw the shelves too, for a wall without any |
-| `--look inverted` | For a dark room: a black wall and a white cat |
+| `--dark-mode on` | For a dark room: a black wall and a white cat |
 | `--yarn on` | The cat plays with a ball of yarn |
 | `--voice on` | Say "hey cat, jump into the basket". See [Voice control](wiki/voice-control.md) |
 | `--partial left`, `--partial right` | Use only that part of the picture |
