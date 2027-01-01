@@ -5,7 +5,7 @@ published: true
 editor: markdown
 ---
 
-This makes a poster of all the [voice commands](voice-control.md) to print and hang on a wall. It is a PDF with one US Letter page for the cat and one for the goblin.
+This makes a poster of all the [voice commands](voice-control.md) to print and hang on a wall. It is a PDF with a US Letter page each for the cat, the goblin and ["hey projector"](voice-control.md).
 
 ## Make it
 
@@ -21,7 +21,7 @@ The PDF is `~/cat-shelf/poster/voice-command-poster.pdf`. Print it in color at "
 | Option | What it does |
 | --- | --- |
 | `--look inverted` | The white cat, as in the inverted look |
-| `--mode normal` | Only a page for the realistic cat. Give `--mode` again for more pages. Without it: the cartoon cat and the goblin |
+| `--mode normal` | Only a page for the realistic cat. Give `--mode` again for more pages. Without it: `cartoon`, `goblin` and `projector` |
 | `--cat-name Ziggy`, `--goblin-name Bob` | Other names. Without them, the ones in `voice.json` on this computer, or else "Cat" and "Goblin" |
 | `--out FILE` | Save the PDF somewhere else |
 | `--check` | Make nothing, only check that no command is missing |
@@ -57,8 +57,11 @@ The lines are in the order of the poster.
 | `say` | The words to print. They must contain one of the phrases that `voice.py` listens for |
 | `note` | A small line below it, if it needs one |
 | `picture` | A picture from the folders in `pictures/`, without `.webp`. Every cat has the same numbers |
-| `with` | Something drawn with it: `shelves`, `basket`, `zzz`, `yarn`, `screen`, `portal` or `scribble` |
+| `with` | Something drawn with it: `shelves`, `basket`, `zzz`, `yarn`, `screen`, `portal`, `scribble`, `everyone` (all three characters), or `lit` and `unlit` (the wall with dark mode off and on) |
+| `who` | Whose picture it is, on the projector page: `normal`, `cartoon` or `goblin` |
 | `color` | `dark` for what makes them rest or go away, `sunny` for what brings them back |
+
+On the projector page, "switch to the cartoon cat" becomes "switch to Ziggy" if you gave that character a name of its own. Characters from [modules](modules.md) are not on the poster.
 
 ## Let Claude do it
 
