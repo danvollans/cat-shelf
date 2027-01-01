@@ -8,6 +8,7 @@
 
 The commands come from voice.py and the pictures from pictures/. tiles.json says which words and which
 picture stand for each command. If the two don't fit together, this says so and makes no poster.
+An individual character, such as Zap, gets its page in its own repository: character-kit/poster.py makes it with what is here.
 It needs Chrome or Chromium to make the PDF. See wiki/poster.md.
 """
 import argparse
@@ -56,8 +57,8 @@ def find(folder, name):
 
 
 def folder(mode, white=False):
-    """Where the pictures of a character are. The goblin has one look only."""
-    return FOLDERS[mode] + ("_white" if white and mode != "goblin" else "")
+    """Where the pictures of a character are. Only the cats have a white look."""
+    return str(FOLDERS[mode]) + ("_white" if white and mode in ("normal", "cartoon") else "")
 
 
 def problems(kind, tiles, commands, modes):
@@ -72,7 +73,7 @@ def problems(kind, tiles, commands, modes):
             out.append(f'{name}: a line needs "action" and "say", and may have {", ".join(sorted(KEYS - {"action", "say"}))}.')
             continue
         if t["action"] not in commands:
-            out.append(f'{name}: voice.py has no command "{t["action"]}" any more.')
+            out.append(f'{name}: there is no command "{t["action"]}" any more.')
         elif meant(t["say"], commands) != t["action"]:
             out.append(f'{name}: saying this does not start "{t["action"]}". It listens for: {", ".join(commands[t["action"]])}.')
         if known.count(t["action"]) > 1:
@@ -170,7 +171,7 @@ def art(tile, clips, white):
     if extra == "basket":
         return clips.in_basket(picture)
     if extra == "zzz":
-        return clips.img(picture, "height:88%;margin-right:20%") + ZZZ
+        return clips.img(picture, "height:88%;margin-right:20%;max-width:80%") + ZZZ
     if extra == "yarn":
         return clips.img(picture, "height:88%;margin-right:14%") + YARN
     if extra == "scribble":
@@ -182,13 +183,13 @@ def art(tile, clips, white):
     return clips.img(picture)
 
 
-def page(kind, name, who, hero, tiles, clips=None, footer="", white=False):
+def page(kind, name, who, hero, tiles, clips=None, footer="", white=False, style=""):
     boxes = "".join(
         f'<div class="tile {t.get("color", "")}"><div class="art">{art(t, clips, white)}</div><b>{html.escape(t["say"])}</b>'
         + (f'<i>{html.escape(t["note"])}</i>' if t.get("note") else "") + "</div>" for t in tiles)
     columns = 3 if len(tiles) <= 15 else 4
     size = {3: 23 if len(tiles) <= 9 else 20, 4: 16}[columns]
-    return f'''<section class="{kind}" style="--columns:{columns};--size:{size}pt"><header>{clips.img(hero) if clips else hero}<div>
+    return f'''<section class="{kind}" style="--columns:{columns};--size:{size}pt;{style}"><header>{clips.img(hero) if clips else hero}<div>
 <small>{"Always start with" if clips else "Whoever is on the wall, start with"}</small><h1>“Hey {html.escape(name)}!”</h1>
 <p>{"<span>?</span>" if clips else GEAR} pops up when {html.escape(who)} is listening. Then say:</p></div></header>
 <main>{boxes}</main><footer>{footer}</footer></section>'''
@@ -257,6 +258,30 @@ def switch_words(tile, names):
     return {**tile, "say": f"switch to {titled(name)}"} if own else tile
 
 
+def make_pdf(pages, out):
+    """Print the pages to a PDF. Without a browser to do it, this stops with a message and leaves the pages as HTML."""
+    fonts = "".join(f'@font-face{{font-family:Fredoka;font-weight:{w};src:url('
+                    f'{data(HERE / f"fredoka-latin-{w}-normal.woff2", "font/woff2")})}}' for w in (600, 700))
+    # Rows share the height that the title leaves: 11 - .42 - 1.95 - .16 - .2 - .3 inches.
+    rows = 'document.querySelectorAll("main").forEach(m=>{const c=+getComputedStyle(m).getPropertyValue("--columns"),' \
+           'r=Math.ceil(m.children.length/c);m.style.setProperty("--height",`calc((7.96in - ${r-1}*.14in)/${r})`)});'
+    text = f'<!doctype html><meta charset="utf-8"><title>Voice commands</title><style>{fonts}{STYLE}</style>' \
+           f'{"".join(pages)}<script>{rows}{FIT}</script>'
+
+    pdf = out.expanduser().resolve()
+    pdf.parent.mkdir(parents=True, exist_ok=True)
+    pdf.unlink(missing_ok=True)
+    page_file = pdf.with_suffix(".html")
+    page_file.write_text(text, encoding="utf-8")
+    browser = next((b for b in map(shutil.which, BROWSERS) if b), None)
+    failed = print_pdf(page_file, pdf, browser) if browser else "Chrome or Chromium was not found"
+    if failed:
+        sys.exit(f"No PDF: {failed}\nOpen {page_file} in a browser and print it from there: Letter, no margins, "
+                 "with background graphics.")
+    page_file.unlink()
+    print(f"Made {pdf}")
+
+
 def main():
     ap = argparse.ArgumentParser(description="Make a poster of the voice commands to print.")
     ap.add_argument("--mode", choices=(*FOLDERS, "projector"), action="append",
@@ -304,26 +329,7 @@ def main():
         else:
             pages.append(page("white" if white else "black", name, "the cat" if name.lower() == "cat" else name, "sit_035",
                               tiles["cat"], Clips(folder(mode, white))))
-    fonts = "".join(f'@font-face{{font-family:Fredoka;font-weight:{w};src:url('
-                    f'{data(HERE / f"fredoka-latin-{w}-normal.woff2", "font/woff2")})}}' for w in (600, 700))
-    # Rows share the height that the title leaves: 11 - .42 - 1.95 - .16 - .2 - .3 inches.
-    rows = 'document.querySelectorAll("main").forEach(m=>{const c=+getComputedStyle(m).getPropertyValue("--columns"),' \
-           'r=Math.ceil(m.children.length/c);m.style.setProperty("--height",`calc((7.96in - ${r-1}*.14in)/${r})`)});'
-    text = f'<!doctype html><meta charset="utf-8"><title>Voice commands</title><style>{fonts}{STYLE}</style>' \
-           f'{"".join(pages)}<script>{rows}{FIT}</script>'
-
-    pdf = args.out.expanduser().resolve()
-    pdf.parent.mkdir(parents=True, exist_ok=True)
-    pdf.unlink(missing_ok=True)
-    page_file = pdf.with_suffix(".html")
-    page_file.write_text(text, encoding="utf-8")
-    browser = next((b for b in map(shutil.which, BROWSERS) if b), None)
-    failed = print_pdf(page_file, pdf, browser) if browser else "Chrome or Chromium was not found"
-    if failed:
-        sys.exit(f"No PDF: {failed}\nOpen {page_file} in a browser and print it from there: Letter, no margins, "
-                 "with background graphics.")
-    page_file.unlink()
-    print(f"Made {pdf}")
+    make_pdf(pages, args.out)
 
 
 if __name__ == "__main__":

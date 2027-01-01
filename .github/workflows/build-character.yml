@@ -1,4 +1,4 @@
-# Draws, tries and publishes an individual character, such as Zap. The repository of the character calls this in its own
+# Draws, tries and publishes an individual character, such as Zap, and the page with its voice commands to print. The repository of the character calls this in its own
 # build.yml, always as it is on main here, so every build of a character has the newest fixes. See wiki/new-character.md.
 # Drawing is the slow part, so it is only done once: a later run takes the pictures of an earlier one, as long as
 # nothing they are drawn with has changed. That also works after a merge, which GitHub's own cache would not allow.
@@ -101,8 +101,10 @@ jobs:
           mkdir -p "$CAT_SHELF_DATA"
           python cat-shelf/characters.py add build/*.character
           python cat-shelf/character-kit/try_moves.py
+      - name: Make the page with its voice commands
+        run: python cat-shelf/character-kit/poster.py build/module "build/$(jq -r .mode module/character.json)-poster.pdf"
       - uses: actions/upload-artifact@v4
-        with: {name: character, path: build/*.character, compression-level: 0}
+        with: {name: character, path: "build/*.character\nbuild/*-poster.pdf", compression-level: 0, if-no-files-found: error}
 
   publish:
     if: ${{ !cancelled() && needs.pack.result == 'success' && github.event_name == 'workflow_dispatch' && inputs.version != '' }}
@@ -120,7 +122,8 @@ jobs:
       - run: |
           cd files
           file=$(ls *.character)
-          sha256sum "$file" | tee SHA256SUMS.txt
+          poster=${file%.character}-poster.pdf
+          sha256sum "$file" "$poster" | tee SHA256SUMS.txt
           gh release create "v$VERSION" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "${file%.character} $VERSION" \
-            --notes "Load $file into cat shelf: https://github.com/danvollans/cat-shelf/blob/main/wiki/modules.md. Built and tried with cat shelf $CAT_SHELF." \
-            "$file" SHA256SUMS.txt
+            --notes "Load $file into cat shelf: https://github.com/danvollans/cat-shelf/blob/main/wiki/modules.md. $poster is a page with its voice commands to print. Built and tried with cat shelf $CAT_SHELF." \
+            "$file" "$poster" SHA256SUMS.txt
