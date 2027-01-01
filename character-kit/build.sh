@@ -25,7 +25,10 @@ mode=$("$python" -c 'import json; print(json.load(open("module/character.json"))
 mkdir -p build
 if [[ -n $only ]]; then
     [[ $(cat build/size 2>/dev/null) == "$size" ]] || { echo "There are no $size pictures of the other moves yet: build without --only first." >&2; exit 1; }
-    for move in ${only//,/ }; do rm -f build/frames/"$move"_[0-9]*.png; done
+    for move in ${only//,/ }; do
+        compgen -G "build/frames/${move}_[0-9]*.png" >/dev/null || { echo "There is no move $move in build/frames." >&2; exit 1; }
+    done
+    for move in ${only//,/ }; do rm build/frames/"$move"_[0-9]*.png; done
 else
     rm -rf build/frames
     echo $size >build/size
