@@ -53,7 +53,7 @@ They are all in one menu: click the cat's head in the menu bar at the top of a M
 | Size | Small, medium or large |
 | Screen | Which screen it is on, if you have more than one |
 | Move the shelves... | Drag the shelves to another place, and their ends to change the length. The mouse wheel changes the size. **Done** or **Esc** when it looks right. |
-| Inverted (white cat) | A white cat instead of a black one, to see it better on a dark desktop. Nothing else changes. The goblin keeps his colors. |
+| Dark mode (white cat) | A white cat instead of a black one, to see it better on a dark desktop. Nothing else changes. The goblin keeps his colors. |
 | Yarn | The cat also plays with a ball of yarn |
 | Voice control | It listens to its name and does what you say |
 | In front of other windows | On: always in sight. Off: behind your windows, on the desktop itself. |
@@ -63,14 +63,14 @@ They are all in one menu: click the cat's head in the menu bar at the top of a M
 It remembers them in `widget.json`. You can also give them in a terminal, for example:
 
 ```bash
-~/cat-shelf/widget.command --shelves 1 --mode cartoon --look inverted --voice on
+~/cat-shelf/widget.command --shelves 1 --mode cartoon --dark-mode on --voice on
 ```
 
 | Option | Values |
 | --- | --- |
 | `--shelves` | `1`, `2` |
 | `--mode` | `normal`, `cartoon`, `goblin`, or a [module](modules.md) |
-| `--look` | `normal`, `inverted` |
+| `--dark-mode` | `on`, `off` |
 | `--voice` | `on`, `off` |
 | `--yarn` | `on`, `off` |
 

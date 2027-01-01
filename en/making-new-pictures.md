@@ -33,7 +33,7 @@ python3 render/pack_clips.py frames-cartoon pictures/cat_clips_cartoon --no-shad
 
 ## The white cats
 
-For `--look inverted`. Add `--white` to the same scripts:
+For `--dark-mode on`. Add `--white` to the same scripts:
 
 ```bash
 blender -b --disable-autoexec --python-exit-code 1 --python render/make_clips.py -- Cat1.blend frames-white --white

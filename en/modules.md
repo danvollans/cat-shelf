@@ -54,7 +54,7 @@ The widget from the same folder shows it too.
 
 With [voice control](voice-control.md) on, a module listens to its own name, such as "hey zap", and its own commands. The list above shows what the commands are called. To give it another name, add its mode to `voice.json`, as for the others: `"zap": "sparky"`.
 
-The yarn, the basket and the inverted look are only for the cats.
+The yarn, the basket and the white coat of dark mode are only for the cats.
 
 ## A new version, or away with it
 
