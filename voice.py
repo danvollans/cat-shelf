@@ -320,6 +320,7 @@ class Loudness:
 
     def __init__(self, most=100):
         self.most, self.gain, self.voice, self.quiet = most, 1.0, 0.0, []
+        self.still = []
         self.silent = 0.0                                   # for how many seconds there was only the room itself
 
     def __call__(self, samples):
@@ -329,7 +330,9 @@ class Loudness:
         self.voice = max(level, 0.90 * self.voice)          # follows a voice at once, and forgets it within a second
         self.quiet = (self.quiet + [level])[-50:]           # the quietest moments of 5 seconds are the room itself
         room = sorted(self.quiet)[len(self.quiet) // 5]
-        self.silent = 0.0 if level > 1.4 * room else self.silent + len(samples) / RATE
+        hiss = float(np.sqrt((np.diff(samples) ** 2).mean()))       # without rumble, which comes and goes in a quiet room too
+        self.still = (self.still + [hiss])[-50:]
+        self.silent = 0.0 if hiss > 1.3 * sorted(self.still)[len(self.still) // 5] else self.silent + len(samples) / RATE
         gain = min(self.VOICE / max(self.voice, 1e-6), max(1.0, self.NOISE / max(room, 1e-6)), self.most)
         slope, self.gain = np.linspace(self.gain, gain, len(samples), dtype=np.float32), gain
         return np.clip(samples * slope, -1, 1)
@@ -345,7 +348,7 @@ class Hearing:
     def __init__(self, words, projector=None, seconds=6, sensitivity="medium"):
         from concurrent.futures import ThreadPoolExecutor
         self.spotters = [build(BY_SOUND, by_sound), build(BY_LETTER, by_letter)]
-        self.pool = ThreadPoolExecutor(len(self.spotters))          # each on a processor core of its own
+        self.pool = ThreadPoolExecutor(4)                           # each copy of the sound on a processor core of its own
         self.use(words, projector, seconds, sensitivity)
 
     def use(self, words, projector=None, seconds=6, sensitivity="medium"):
@@ -369,7 +372,7 @@ class Hearing:
         self.loudness = Loudness()
 
     def feed(self, samples, behind=0.0):
-        """behind: how many seconds of sound are waiting after this. Then silence is left out, to catch up."""
+        """behind: how many seconds of sound are waiting after this. Silence is left out, and sooner to catch up."""
         import numpy as np
         long = len(samples) / RATE
         self.time += long
@@ -379,7 +382,7 @@ class Hearing:
             if "usual" not in self.streams:
                 self.start("usual")
         self.recent = (self.recent + [samples])[-8:]
-        if behind > 0.3 and self.loudness.silent > 0.5:
+        if self.loudness.silent > (0.5 if behind > 0.3 else 1.5):
             self.held = (self.held + [samples])[-3:]                # a little of it, for how the next word begins
             return []
         samples, self.held = np.concatenate([*self.held, samples]), []
@@ -401,7 +404,7 @@ class Hearing:
         for w in which:
             if w not in self.streams:
                 self.start(w)
-        jobs = [(spotter, [pair for w in which for pair in self.streams[w][i]], samples) for i, spotter in enumerate(self.spotters)]
+        jobs = [(spotter, [self.streams[w][i][n] for w in which], samples) for n in range(2) for i, spotter in enumerate(self.spotters)]
         out = []
         for found in self.pool.map(lambda job: self.spot(*job), jobs):
             for word in found:
@@ -675,7 +678,7 @@ def main():
     if args.follow:
         threading.Thread(target=follow, daemon=True).start()
         if not WINDOWS:
-            os.nice(5)                      # the picture comes first
+            os.nice(10)                     # the picture comes first
     else:
         print(f'Say "hey {name}", and then one of these. Ctrl+C stops.')
         for action, phrases in COMMANDS[args.mode].items():

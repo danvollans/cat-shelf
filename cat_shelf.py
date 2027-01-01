@@ -1544,6 +1544,15 @@ class App:
 
     def draw_bubble(self, x, y, size, text, gear=False):
         """A sign in a circle, or in a gear when it is about the projector."""
+        img = self.comics.get((text, size, gear))               # drawing it takes a slow board too long to do each time
+        if not img:
+            img = self.comics[text, size, gear] = self.make_bubble(size, text, gear)
+        at = img.get_rect(center=(round(x), round(y))).clamp(self.screen.get_rect())
+        self.stamp(img, at)
+        return at
+
+    @staticmethod
+    def make_bubble(size, text, gear):
         img = pygame.Surface((size * 4, size * 4), pygame.SRCALPHA)
         rim, r = (70, 60, 80), 1.55 if gear else 2.0
         if gear:
@@ -1561,10 +1570,7 @@ class App:
         else:
             letter = pygame.font.Font(None, round(size * (3.1 if gear else 4))).render(text, True, rim)
             img.blit(letter, letter.get_rect(center=(size * 2, size * 2.1)))
-        img = pygame.transform.smoothscale(img, (size, size))
-        at = img.get_rect(center=(round(x), round(y))).clamp(self.screen.get_rect())
-        self.stamp(img, at)
-        return at
+        return pygame.transform.smoothscale(img, (size, size))
 
     def stamp(self, img, at):
         """Put a sign or a comic picture on the screen."""
