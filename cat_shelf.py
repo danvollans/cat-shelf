@@ -25,6 +25,7 @@ import random
 import subprocess
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pygame
@@ -223,13 +224,19 @@ class Frames:
             return
         self.raw, self.cache, self.scale = {}, {}, scale
         jobs = [(k, i, e) for k, v in self.meta["clips"].items() for i, e in enumerate(v)]
-        for n, (k, i, e) in enumerate(jobs):
+
+        def read(job):
+            k, i, e = job
             img = pygame.image.load(str(self.folder / e["file"])).convert_alpha()
             size = (max(1, round(img.get_width() * scale)), max(1, round(img.get_height() * scale)))
             sx, sy = size[0] / img.get_width(), size[1] / img.get_height()
-            self.raw[k, i] = (pygame.transform.smoothscale(img, size), e["x"] * sx, e["y"] * sy)
-            if tick and n % 10 == 0:
-                tick(n / len(jobs))
+            return (k, i), (pygame.transform.smoothscale(img, size), e["x"] * sx, e["y"] * sy)
+        # Several at a time, but one processor core stays free: for hearing what somebody says meanwhile, for example.
+        with ThreadPoolExecutor(clamp((os.cpu_count() or 2) - 1, 1, 4)) as pool:
+            for n, (key, picture) in enumerate(pool.map(read, jobs)):
+                self.raw[key] = picture
+                if tick and n % 10 == 0:
+                    tick(n / len(jobs))
 
     def get(self, clip, i, flip):
         """Image plus the pixel in it that stands on the shelf."""
@@ -1145,6 +1152,7 @@ class App:
         self.ears, self.seconds = ears, seconds     # voice control, and how long it waits for a command
         self.asleep, self.open, self.fade, self.sign = False, 0.0, None, None
         self.switch = None                          # called with (mode, dark), one of them None, for "hey projector"
+        self.ready = None                           # seconds left to show that it can hear you now; None until then
         self.order, self.heeding, self.settle = None, 0.0, 0.0      # what the projector was told, and seconds left to say and correct it
         self.clock, self.comics = 0.0, {}           # for what is drawn over a resting character's head
         self.project = project              # draw the shelves too, for a wall without any
@@ -1476,8 +1484,8 @@ class App:
                 self.sign = None
                 if self.cat.mood:
                     new.append(self.draw_mood())
-        if self.heeding > 0:
-            new.append(self.draw_bubble(self.w / 2, 0.09 * self.h, max(32, round(0.08 * self.h)), self.order, gear=True))
+        if gear := self.gear():
+            new.append(self.draw_bubble(self.w / 2, 0.09 * self.h, max(32, round(0.08 * self.h)), gear, gear=True))
         pygame.display.update([r.move(self.left, 0) for r in self.dirty + new])
         self.dirty = new
 
@@ -1523,10 +1531,19 @@ class App:
         if self.sign:                                   # glides along, so that it does not shake with every picture
             x, y = lerp(self.sign[0], x, 0.12), lerp(self.sign[1], y, 0.12)
         self.sign = x, y
-        return self.draw_bubble(x, y, size, self.cat.wish)
+        return self.draw_bubble(x, y, size, "!" if self.cat.wish else "?")
 
-    def draw_bubble(self, x, y, size, known, gear=False):
-        """"?" or "!" in a circle, or in a gear when it is the projector that listens."""
+    def gear(self):
+        """What the gear at the top says: "..." while voice control starts, a check mark when it can hear you, and "?"
+        or "!" after "hey projector". Most of the time there is none."""
+        if self.heeding > 0:
+            return "!" if self.order else "?"
+        if self.ears and self.ears.state == "starting":
+            return "..."
+        return "ok" if self.ready and self.ready > 0 else None
+
+    def draw_bubble(self, x, y, size, text, gear=False):
+        """A sign in a circle, or in a gear when it is about the projector."""
         img = pygame.Surface((size * 4, size * 4), pygame.SRCALPHA)
         rim, r = (70, 60, 80), 1.55 if gear else 2.0
         if gear:
@@ -1536,8 +1553,14 @@ class App:
                 pygame.draw.polygon(img, rim, [(out * a + side * b + (2, 2)) * size for a, b in corners])
         for k, colour in ((r, rim), (r - 0.16, (255, 255, 255))):
             pygame.draw.circle(img, colour, (size * 2, size * 2), k * size)
-        text = pygame.font.Font(None, round(size * (3.1 if gear else 4))).render("!" if known else "?", True, rim)
-        img.blit(text, text.get_rect(center=(size * 2, size * 2.1)))
+        if text == "...":
+            for i in (-1, 0, 1):
+                pygame.draw.circle(img, rim, ((2 + 0.62 * i) * size, 2 * size), 0.2 * size)
+        elif text == "ok":
+            thick_line(img, (30, 140, 70), [(a * size, b * size) for a, b in ((1.35, 2.05), (1.82, 2.5), (2.65, 1.5))], round(0.17 * size))
+        else:
+            letter = pygame.font.Font(None, round(size * (3.1 if gear else 4))).render(text, True, rim)
+            img.blit(letter, letter.get_rect(center=(size * 2, size * 2.1)))
         img = pygame.transform.smoothscale(img, (size, size))
         at = img.get_rect(center=(round(x), round(y))).clamp(self.screen.get_rect())
         self.stamp(img, at)
@@ -1868,6 +1891,10 @@ class App:
         for word in self.ears.words() if self.ears else ():
             self.hear(word)
         self.heeding -= dt
+        if self.ready is not None:
+            self.ready -= dt
+        elif self.ears and self.ears.state == "ready":
+            self.ready = 5.0
         self.settle -= dt
         if self.order and self.settle <= 0:
             self.obey()
@@ -2039,8 +2066,8 @@ class Switch:
     """Does what "hey projector" asks for: shows somebody else, or switches dark mode, and listens to the right name."""
 
     def __init__(self, app, mode, ears):
-        self.app, self.mode, self.ears = app, mode, ears
-        app.switch, app.ears = self, ears(mode)
+        self.app, self.mode = app, mode
+        app.switch, app.ears = self, ears
 
     def __call__(self, mode, dark):
         app, before = self.app, (self.mode, self.app.inverted)
@@ -2063,8 +2090,8 @@ class Switch:
             get_pictures.get(self.app.loading)
         folder = folder_of(mode, dark)
         if mode != self.mode:
-            self.app.ears.close()                           # first, because only one can use the microphone
-            self.app.ears, self.mode = self.ears(mode), mode
+            self.app.ears.change(mode)
+            self.mode = mode
         self.app.show(folder, dark)
 
 
@@ -2100,7 +2127,7 @@ def main():
     percent = PERCENT if args.percent is None else args.percent
     if not 20 <= percent <= 80:
         ap.error("--percent must be from 20 to 80")
-    app, config_voice = None, {"seconds": 6}
+    config_voice = {"seconds": 6}
     if args.voice == "on" and not args.video:               # a video has nobody to listen to
         import voice
         try:
@@ -2123,6 +2150,13 @@ def main():
         print("Note: no yarn, because", args.layout, "has no ball on a shelf in use.")
     if args.mode in MODES:                 # a module has its own
         get_pictures.main()                # the first time, and when they have changed
+    if sys.platform.startswith("linux") and os.environ.get("DISPLAY") and os.environ.get("SDL_VIDEODRIVER", "x11") == "x11":
+        # Without this, a board that lacks a graphics driver works out the whole picture on its processor 48 times a
+        # second, where only what moves has to change.
+        os.environ.setdefault("SDL_FRAMEBUFFER_ACCELERATION", "0")
+    ears = None
+    if args.voice == "on" and not args.video:
+        ears = voice.Ears(args.mode)       # first, because it takes a while too
     pygame.display.init()                  # only what is needed: no sound setup
     pygame.font.init()
     pygame.key.set_repeat(300, 40)
@@ -2145,12 +2179,12 @@ def main():
         if args.video:
             record(app, args.video, args.seconds, args.mock_wall, args.fps)
         else:
-            if args.voice == "on":
-                Switch(app, args.mode, voice.Ears)
+            if ears:
+                Switch(app, args.mode, ears)
             app.run()
     finally:
-        if app and app.ears:
-            app.ears.close()
+        if ears:
+            ears.close()
         pygame.quit()
 
 

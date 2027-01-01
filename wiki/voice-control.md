@@ -40,6 +40,8 @@ The first time, macOS asks whether Terminal may use the microphone: choose **All
 
 ## Talk to it
 
+At the start, a gear with three dots at the top of the picture means that voice control is still loading. A green check mark shows for a few seconds when it can hear you.
+
 1. Say **"hey cat"**. A bubble with **?** appears at once. It finishes its move, faster than usual, and waits for you.
 2. Say a command within 6 seconds. The bubble shows **!** when it understood.
 
@@ -96,7 +98,7 @@ To learn them by heart, [print them as a poster](poster.md).
 
 The names you chose work too: "switch to Ziggy". If two of them have the same name, use the words in this table.
 
-- A switch reads other pictures first, so the picture is black with a loading bar for a while: about 5 seconds on a fast computer, longer on a small board. Then say "hey" and the new name: the old one no longer counts.
+- A switch reads other pictures first, so the picture is black with a loading bar for a while: a few seconds on a fast computer, longer on a small board. Then say "hey" and the new name: the old one no longer counts.
 - "Dark mode" changes only the colors. A cat that sleeps stays asleep.
 - After a restart, the projector goes back to the options you start it with. The [desktop widget](desktop-widget.md) keeps what you said.
 
@@ -149,7 +151,7 @@ This shows how loud your voice arrives and what it hears, without the picture. S
 - **You have to raise your voice**: set `sensitivity` to `high`. It makes quiet voices louder by itself, so look at the volume bar. If the bar hardly moves when you talk, the microphone is far away, turned down, or not the one you think: its name is in the "listening on" line. An echoing room makes it harder too.
 - **It misses the name**: set `sensitivity` to `high`, add spellings with `sounds_like`, or choose a longer name.
 
-While the cat plays, the same messages are in `~/cat.log`.
+While the cat plays, the same messages are in `~/cat.log`. There, "listening takes 40% of the time" means that the board keeps up easily. Near 100% it reacts late, and then it listens with one recognizer instead of two, which misses a little more.
 
 ## How well it works
 

@@ -108,7 +108,7 @@ class Glass(cat_shelf.App):
         w, h = size
         self.pixels = bytearray(4 * w * h)              # shared by pygame, which paints, and Qt, which shows
         self.image = QImage(self.pixels, w, h, 4 * w, QImage.Format.Format_ARGB32_Premultiplied)
-        self.tick, self.changed, self.shown, self.gear = tick, [], None, False
+        self.tick, self.changed, self.shown, self.geared = tick, [], None, False
         self.wall = {"shelves": [[[a / w, y / h], [b / w, y / h]] for a, y, b in shelves], "cat_size": cat / w}
         super().__init__(pygame.image.frombuffer(self.pixels, size, "BGRA"), config=self, frames=frames,
                          project=True, yarn=yarn, seconds=seconds)
@@ -155,8 +155,8 @@ class Glass(cat_shelf.App):
         c = self.cat
         now = (c.frame, c.right, c.x, c.y, c.tilt, getattr(c, "seen", True), getattr(c, "cut", None),
                [(g["x"], g["clip"], g["i"]) for g in getattr(c, "portals", ())])
-        if now != self.shown or c.called or c.mood or self.sign or self.heeding > 0 or self.gear:
-            self.gear = self.heeding > 0
+        if now != self.shown or c.called or c.mood or self.sign or self.gear() or self.geared:
+            self.geared = bool(self.gear())
             before = self.dirty
             super().draw_play()
             self.changed += before + self.dirty
@@ -760,9 +760,13 @@ class Widget:
         """Start or stop listening, as the settings say, and hand what is heard to the cat."""
         want = self.settings["character"] if self.settings["voice"] and not self.installing and not voice.missing() else None
         if want != self.ears_for:
-            if self.ears:
-                self.ears.close()
-            self.ears, self.ears_for = voice.Ears(want) if want else None, want
+            if self.ears and want:
+                self.ears.change(want)
+            else:
+                if self.ears:
+                    self.ears.close()
+                self.ears = voice.Ears(want) if want else None
+            self.ears_for = want
         self.overlay.glass.ears = self.ears
 
     def set_voice(self, on):
