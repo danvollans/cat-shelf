@@ -29,7 +29,7 @@ This cat does everything the black cat does, with a big round head, large eyes a
 
 ## The white cats
 
-`--look inverted`, with either cat
+`--dark-mode on`, with either cat
 
 ![The white cartoon cat](images/white-cartoon-cat.jpg)
 

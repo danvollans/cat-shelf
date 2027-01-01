@@ -39,9 +39,14 @@ LINUX = sys.platform.startswith("linux")       # records with arecord there, and
 MAC, WINDOWS = sys.platform == "darwin", sys.platform == "win32"
 USUAL = "the usual microphone"
 DEFAULTS = {"normal": "cat", "cartoon": "cat", "goblin": "goblin",      # what each of them is called
+            "projector": "projector",       # for what is not up to one of them: "hey projector, switch to the goblin"
             "sounds_like": {},              # other spellings of a name: {"ziggy": ["ziggee"]}
+            "sensitivity": "medium",        # or low, or high: how easily it takes something for a name
             "seconds": 6,                   # how long they wait for a command
             "microphone": "auto"}           # or a name, see wiki/voice-control.md
+
+# For a name, by sound and by letter: how much the recognizer helps it along, and how sure it must be.
+SENSITIVITY = {"low": ((3.0, 0.02), (2.0, 0.05)), "medium": ((4.0, 0.01), (3.0, 0.02)), "high": ((5.0, 0.005), (4.0, 0.01))}
 
 # What you can say. The key is the action: do_jump and so on in cat_shelf.py.
 ALL = {
@@ -70,6 +75,7 @@ GOBLIN = {
     "wheel": ["cartwheel", "do a cartwheel"],
     "portal": ["portal", "open a portal", "magic portal", "go through the portal", "teleport"],
 }
+NAMES = ("wake", "projector")   # the actions that are names, said after "hey"
 MISHEARD = {
     "startup": ["start top", "stark up"],
     "nap": ["take an app", "take a nab"],
@@ -77,6 +83,14 @@ MISHEARD = {
     "juggle": ["jungle your knife"],
     "flip": ["back flip"],
     "wheel": ["cart wheel"],
+}
+PROJECTOR = {                   # after "hey projector"; "show-goblin" and so on come from switches()
+    "show-next": ["next character", "switch character", "switch characters", "change character", "next one"],
+    "dark-on": ["dark mode on", "turn on dark mode", "turn dark mode on", "dark on"],
+    "dark-off": ["dark mode off", "turn off dark mode", "turn dark mode off", "dark off", "light mode"],
+    "dark": ["dark mode"],                              # the other way round from how it is now
+    "picture-off": ["shut down", "shutdown"],
+    "picture-on": ["start up", "startup"],
 }
 COMMANDS = {"normal": {**CAT, **ALL}, "cartoon": {**CAT, **ALL}, "goblin": {**ALL, **GOBLIN}}
 
@@ -119,11 +133,13 @@ def settings(path=CONFIG):
         if unknown:
             raise ValueError(f"{path.name}: I don't know {', '.join(unknown)}. Use {', '.join(DEFAULTS)}.")
         out.update(mine)
-    for mode in COMMANDS:
+    for mode in [*COMMANDS, "projector"]:
         if not isinstance(out[mode], str) or not plain(out[mode]):
             raise ValueError(f'{path.name}: the name for "{mode}" needs letters from a to z, such as "ziggy".')
     if isinstance(out["seconds"], bool) or not isinstance(out["seconds"], (int, float)) or not 2 <= out["seconds"] <= 30:
         raise ValueError(f'{path.name}: "seconds" must be a number from 2 to 30.')
+    if out["sensitivity"] not in SENSITIVITY:
+        raise ValueError(f'{path.name}: "sensitivity" must be {", ".join(SENSITIVITY)}.')
     like = out["sounds_like"]
     if not isinstance(like, dict) or not all(isinstance(v, list) and all(isinstance(s, str) for s in v) for v in like.values()):
         raise ValueError(f'{path.name}: "sounds_like" must look like {{"ziggy": ["ziggee"]}}.')
@@ -200,38 +216,68 @@ def spellings(name):
     return out[:14]
 
 
-def keywords(mode, config):
-    """[(phrase, action)]; the action of the name itself is "wake"."""
-    name = plain(config[mode])
-    like = {plain(k): v for k, v in config["sounds_like"].items()}
-    out = [(n, "wake") for n in [name] + [plain(e) for e in like.get(name, ()) if plain(e)]]
-    for action, phrases in COMMANDS[mode].items():
-        out += [(p, action) for p in phrases]
+def switches(config):
+    """{"show-goblin": ["goblin", ...]}: what each character may be called after "switch to"."""
+    shown = {mode: plain(characters.title(folder)) for mode, folder in characters.find().items()}
+    names = [(mode, plain(config[mode])) for mode in COMMANDS]          # the names you chose go first
+    names += [("normal", "black cat"), ("normal", "real cat"), ("normal", "realistic cat"), ("normal", "normal cat"),
+              ("cartoon", "cartoon cat"), ("cartoon", "cartoon"), ("goblin", "goblin"), ("normal", "cat"), *shown.items()]
+    out, taken = {}, {""}
+    for mode, name in names:
+        if name not in taken:
+            taken.add(name)
+            out.setdefault("show-" + mode, []).append(name)
     return out
 
 
-def by_sound(words):
-    """Each phrase as the sounds it is made of, with its action and two numbers: how much the recognizer
-    helps it along, and how sure it must be."""
+def also(name, config):
+    """A name, and the other spellings of it in voice.json."""
+    like = {plain(k): v for k, v in config["sounds_like"].items()}
+    return [name] + [plain(e) for e in like.get(name, ()) if plain(e)]
+
+
+def keywords(mode, config, projector=True):
+    """[(phrase, action)]; the action of the name itself is "wake", and that of the projector's name "projector"."""
+    out = [(n, "wake") for n in also(plain(config[mode]), config)]
+    if projector:
+        out += [(n, "projector") for n in also(plain(config["projector"]), config)]
+    return out + [(p, action) for action, phrases in COMMANDS[mode].items() for p in phrases]
+
+
+def projector_keywords(config):
+    """The same for what may follow "hey projector"."""
+    out = [(p, action) for action, phrases in PROJECTOR.items() for p in phrases]
+    shown = switches(config)
+    for action, names in shown.items():
+        for name in names:
+            # Just the name is enough, unless another one ends like it: cat and cartoon cat.
+            alone = [] if any(other.endswith(" " + name) for o in shown.values() for other in o) else [""]
+            out += [(before + n, action) for n in also(name, config)
+                    for before in alone + ["switch to ", "switch to the ", "to the ", "show me ", "show the ", "show me the "]]
+    return out
+
+
+def by_sound(words, name=SENSITIVITY["medium"][0]):
+    """Each phrase as the sounds it is made of, with its action and two numbers as in SENSITIVITY."""
     book = {}
     for line in (BY_SOUND / "en.phone").read_text(encoding="utf-8").splitlines():
         word, *how = line.split()
         book.setdefault(word.lower(), how)
     for phrase, action in words:
-        if action == "wake":
-            yield from ((how, action, 3.0, 0.02) for how in called(phrase, book))
+        if action in NAMES:
+            yield from ((how, action, *name) for how in called(phrase, book))
         else:
             yield sounds(phrase, book), action, 1.5, 0.05
 
 
-def by_letter(words):
+def by_letter(words, name=SENSITIVITY["medium"][1]):
     """The same as pieces of written words. MISHEARD holds what this one makes of some phrases."""
     import sentencepiece
     pieces = sentencepiece.SentencePieceProcessor(model_file=str(BY_LETTER / "bpe.model"))
     actions = {a for _, a in words}
     for phrase, action in words + [(p, a) for a, phrases in MISHEARD.items() if a in actions for p in phrases]:
-        for text in ["hey " + n for n in spellings(phrase)] if action == "wake" else [phrase]:
-            yield pieces.encode(text.upper(), out_type=str), action, 2.0, 0.05
+        for text in ["hey " + n for n in spellings(phrase)] if action in NAMES else [phrase]:
+            yield pieces.encode(text.upper(), out_type=str), action, *(name if action in NAMES else (2.0, 0.05))
 
 
 def build(model, phrases):
@@ -247,7 +293,7 @@ def build(model, phrases):
     try:
         return sherpa_onnx.KeywordSpotter(
             tokens=str(model / "tokens.txt"), encoder=part("encoder"), decoder=part("decoder"), joiner=part("joiner"),
-            keywords_file=str(listfile), num_threads=1, max_active_paths=8)
+            keywords_file=str(listfile), num_threads=1, max_active_paths=20)
     finally:
         listfile.unlink()
 
@@ -263,7 +309,7 @@ class Loudness:
         import numpy as np
         samples = samples - samples.mean()
         level = float(np.sqrt((samples ** 2).mean()))
-        self.voice = max(level, 0.97 * self.voice)          # follows a voice at once, and forgets it in a few seconds
+        self.voice = max(level, 0.90 * self.voice)          # follows a voice at once, and forgets it within a second
         self.quiet = (self.quiet + [level])[-50:]           # the quietest moments of 5 seconds are the room itself
         room = sorted(self.quiet)[len(self.quiet) // 5]
         gain = min(self.VOICE / max(self.voice, 1e-6), max(1.0, self.NOISE / max(room, 1e-6)), self.most)
@@ -278,32 +324,56 @@ class Hearing:
     and slowed down, which turns a child's voice into a deeper one.
     """
 
-    def __init__(self, words):
+    def __init__(self, words, projector=None, seconds=6, sensitivity="medium"):
+        """projector: the words that count only for some seconds after the projector's name. They have recognizers of
+        their own, because "turn off dark mode" would be "turn off" to the others."""
         from concurrent.futures import ThreadPoolExecutor
-        self.spotters = [build(BY_SOUND, by_sound(words)), build(BY_LETTER, by_letter(words))]
+        sound, letter = SENSITIVITY[sensitivity]
+        self.spotters, self.seconds = [build(BY_SOUND, by_sound(words, sound)), build(BY_LETTER, by_letter(words, letter))], seconds
+        self.second = [build(BY_SOUND, by_sound(projector)), build(BY_LETTER, by_letter(projector))] if projector else []
         self.pool = ThreadPoolExecutor(len(self.spotters))          # each on a processor core of its own
         self.load = 0.0                                             # part of the time that listening takes
         self.clear()
 
+    @staticmethod
+    def start(spotters):
+        return [[(s.create_stream(), rate) for rate in (RATE, round(RATE / CHILD))] for s in spotters]
+
     def clear(self):
-        self.streams = [[(s.create_stream(), rate) for rate in (RATE, round(RATE / CHILD))] for s in self.spotters]
+        self.streams = self.start(self.spotters)
+        self.also, self.open, self.recent = [], 0.0, []         # for the projector: streams, seconds left, the last sound
         self.time, self.last = 0.0, {}
         self.loudness = Loudness()
 
     def feed(self, samples):
+        import numpy as np
         began, long = time.perf_counter(), len(samples) / RATE
         self.time += long
         samples = self.loudness(samples)
         out = []
-        for found in self.pool.map(lambda pair: self.spot(*pair, samples), zip(self.spotters, self.streams)):
+        jobs = [(*pair, samples) for pair in zip(self.spotters + self.second, self.streams + self.also)]
+        for found in self.pool.map(lambda job: self.spot(*job), jobs):
             for word in found:
                 if self.time - self.last.get(word, -9) > 1.5:       # not the same word from each of them
                     out.append(word)
                 self.last[word] = self.time
+        self.recent = (self.recent + [samples])[-8:]
+        if "projector" in out and self.second:
+            self.open = self.seconds + 1
+            if not self.also:                       # what was said while the name was still being recognized counts too
+                self.also = self.start(self.second)
+                for pair in zip(self.second, self.also):
+                    out += [word for word in self.spot(*pair, np.concatenate(self.recent)) if word not in out]
+        elif self.also:
+            self.open -= long
+            if self.open < 0:
+                self.also = []
+            return out                              # twice the work, but not for long
         self.load = 0.98 * self.load + 0.02 * (time.perf_counter() - began) / long
         if self.load > 0.8 and len(self.spotters) > 1:              # rather hear a little less than fall behind
             self.spotters.pop()
             self.streams.pop()
+            self.second = self.second[:1]
             self.load = 0.0
             say("# this computer is busy: listening with one recognizer instead of two")
         return out
@@ -374,11 +444,13 @@ def meter(level, gain):
     print(f"\r  volume {db:4.0f} dB [{bar:<30}] made {gain:3.0f} times louder ", end="", flush=True)
 
 
-def listen(mode, trying=True):
+def listen(mode, trying=True, projector=True):
     """Print each word heard on a line of its own. Trying: a person reads it, so show how loud it is too."""
     import numpy as np
     config = settings()
-    hearing, told, hint = Hearing(keywords(mode, config)), None, False
+    hearing = Hearing(keywords(mode, config, projector), projector_keywords(config) if projector else None,
+                      config["seconds"], config["sensitivity"])
+    told, hint = None, False
     peak = 0.0
     while True:
         microphone = find_microphone() if config["microphone"] == "auto" else config["microphone"]
@@ -518,8 +590,15 @@ def main():
         print(f'Say "hey {name}", and then one of these. Ctrl+C stops.')
         for action, phrases in COMMANDS[args.mode].items():
             print(f"  {action}: {', '.join(phrases)}")
+        if not args.draft:
+            config = settings()
+            print(f'Or say "hey {plain(config["projector"])}", and then one of these.')
+            for action, phrases in PROJECTOR.items():
+                print(f"  {action}: {', '.join(phrases)}")
+            for action, names in switches(config).items():
+                print(f"  {action}: switch to the {', '.join(names)}")
     try:
-        listen(args.mode, trying=not args.follow)
+        listen(args.mode, trying=not args.follow, projector=not args.draft)
     except (KeyboardInterrupt, BrokenPipeError):
         pass
 

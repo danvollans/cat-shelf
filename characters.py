@@ -44,8 +44,8 @@ def about(folder):
                    for k, v in out["commands"].items())
     except (OSError, ValueError, KeyError, TypeError, AttributeError, AssertionError) as e:
         raise ValueError(f"character.json is missing or has a mistake {e}".rstrip()) from None
-    if out["mode"] in OWN:
-        raise ValueError(f'"{out["mode"]}" is one of the program\'s own characters: the module needs another "mode"')
+    if out["mode"] in OWN + ("projector", "next"):
+        raise ValueError(f'"{out["mode"]}" means something else in the program: the module needs another "mode"')
     if out.get("format", FORMAT) != FORMAT:
         raise ValueError("it was made for another version of cat shelf")
     return out
